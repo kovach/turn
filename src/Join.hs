@@ -14,8 +14,6 @@ toList (Binding bs) = bs
 
 toPattern (Atom p ts) = Pattern p ts
 
-type DB = [Tuple]
-
 unifyPattern :: DB -> Pattern -> [Binding]
 unifyPattern db (Pattern p ts) = mapMaybe ok db
   where

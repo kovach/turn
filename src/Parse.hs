@@ -3,15 +3,15 @@ module Parse where
 import Prelude hiding (Word, lex)
 import Control.Monad.State
 import Control.Monad.Writer (WriterT, runWriterT, tell)
+import Control.Monad.Except
 import Data.Char
+import Data.Maybe
 
 import Types
 import Join
 import Util
 
-type M a = WriterT [Atom] (State Int) a
-type Ms a = WriterT [Atom] (StateT Int []) a
---type Ms a = WriterT [Atom] (StateT Int (ListT Identity)) a
+type M a = ExceptT String (WriterT [Atom] (StateT Int [])) a
 
 fresh' :: (MonadState Int m) => m Var
 fresh' = do
@@ -25,7 +25,7 @@ fresh str = do
   modify (+1)
   pure $ str <> show s
 
-finish :: Pred -> [Var] -> Ms ()
+finish :: Pred -> [Var] -> M ()
 finish p vs = tell [Atom p (map TermVar $ reverse vs)]
 
 type Stack a = [a]
@@ -33,27 +33,19 @@ type Stack a = [a]
 -- Parse state. left side: progress, right side: input sentence.
 type St = (Stack Temp, Stack Temp)
 
-step :: St -> Ms St
+step :: St -> M St
 
 -- [nondeterminism in lexicon]
 --   We handle words that have multiple possible arities here.
 step (l, Temps ts : r) = do
-  --t <- lift $ lift $ ListT (Identity ts)
-  t <- lift $ lift $ ts
+  t <- lift $ lift $ lift $ ts
   pure (l, t : r)
 
--- [paren handling]
---   These steps are incidental to the algorithm
-step (l, Push : r) = pure (Push : l, r)
-step (x : Push : l, Pop : r) = pure (l, x : r)
-
 -- [reduction step]
---
 --   If top of input is nullary, yield the finished atom
 step (l, TempAtom p vs 0 : r) = finish p vs >> pure (l, r)
 
 -- [join step]
---
 --   NB regarding next four cases:
 --   when we apply a TempAtom `t` to something, its arity decreases.
 --     If it becomes zero, we need to finish it.
@@ -76,10 +68,15 @@ step (TempVar v : l, TempAtom p vs a : r) =
 step (TempAtom p vs a : l,  TempVar v : r) =
   pure (l, TempAtom p (v : vs) (a - 1) : r)
 
+-- [paren handling]
+step (l, Push : r) = pure (Push : l, r)
+step (x : Push : l, Pop : r) = pure (l, x : r)
+step (_, Pop : _) = throwError "mismatched ')'"
+
 -- [push step]
---
 --   Otherwise, push the next word to the stack
-step (l, w : r) = pure (w : l, r)
+step (l, w@(TempVar {}) : r) = pure (w : l, r)
+step (l, w@(TempAtom {}) : r) = pure (w : l, r)
 
 -- [done]
 step (s, []) = pure (s, [])
@@ -95,15 +92,18 @@ wrap f x = do
   x' <- f x
   pure $ if x == x' then Nothing else Just x'
 
-run1 :: Schema -> [Word] -> [[Atom]]
-run1 s ws = map (snd . fst) $ flip runStateT 0 $ runWriterT $ do
+type ParseResult = (Maybe String, [Atom])
+run1 :: Schema -> [Word] -> [ParseResult]
+run1 s ws = map (check . fst) $ flip runStateT 0 $ runWriterT $ runExceptT $ do
     out <- iter (wrap step) ([], map (load s) ws)
     let out' = last out
     case out' of
       ([], []) -> pure ()
-      _ -> lift $ lift $ fail "bad parse. temp term remaining:\n  "
-        -- error $ "bad parse. temp term remaining:\n  " <> show out'
+      _ -> throwError $ "bad parse. temp term remaining: " <> show out'
     pure ()
+  where
+    check (Left err, atoms) = (Just err, atoms)
+    check (_, atoms) = (Nothing, atoms)
 
 iter :: Monad m => (a -> m (Maybe a)) -> a -> m [a]
 iter f v = do
@@ -114,7 +114,7 @@ iter f v = do
       r <- iter f v''
       pure (v : r)
 
-run2 :: Schema -> String -> [[Atom]]
+run2 :: Schema -> String -> [ParseResult]
 run2 s = run1 s . map tokenize . lex
 
 lex :: String -> [String]
@@ -159,7 +159,7 @@ conf1 = "on on cat cat"  -- a cat is on something that is on a cat
 conf1' = "on cat on cat" -- a cat is on something that is on a cat
 conf2 = "X Y on" -- Y is on X
 
-tests = [eg1, eg1', eg2, eg3, eg5, eg6, eg6', eg7, conf1, conf1', conf2]
+tests = [eg1, eg1', eg2, eg3, eg5, eg6, eg6', eg7, bad1, bad2, conf1, conf1', conf2]
 
 ptest t = do
   let q = test t
@@ -169,25 +169,27 @@ ptest t = do
 
 chk1 = mapM_ ptest tests
 
-tst q db = (q', joins db' q'')
+tst q db = do
+    case filter (isNothing . fst) parses of
+      [(_, query)] -> do
+        let
+          pattern = map toPattern query
+          result = joins db' pattern
+        putStrLn $ q <> ": " <> show query
+        mapM_ print result
+        putStrLn ""
+      [] -> putStrLn $ "no parse. errors:\n" <>
+        (unlines $ mapMaybe fst parses)
+      qs -> putStrLn $ "ambiguous parse: " <> show qs
   where
+    parses = run2 arities q
     (arities, db') = parseDb db
-    q' =
-      case run2 (arities) q of
-        [v] -> v
-        [] -> error $ "no parse: " <> q
-        qs -> error $ "ambiguous parse: " <> show qs
-    q'' = map toPattern $ q'
 
 chk q = do
   db <- readFile "db"
-  let (q', result) = tst q db
-  putStrLn $ q <> ": " <> show q'
-  mapM_ print result
-  putStrLn ""
+  tst q db
 
 {-
-
 # Notes
 
 # Todo

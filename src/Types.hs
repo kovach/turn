@@ -16,13 +16,10 @@ data Atom = Atom Pred [Term]
   deriving (Eq)
 data Word = WVar Var | WPred Pred | WPush | WPop
 data Temp
-  -- a variable
-  = TempVar Var
-  -- a partially applied atom with `Arity` missing arguments
-  -- vars are in reverse order
-  | TempAtom Pred [Var] Arity
-  | Temps [Temp]
-  | Push | Pop
+  -- a partially applied atom with `Arity` missing arguments. vars are in reverse order
+  = TempAtom Pred [Var] Arity
+  | TempVar Var -- a variable
+  | Temps [Temp] | Push | Pop
   deriving (Eq)
 
 instance Num Literal where
@@ -58,4 +55,6 @@ instance Show Binding where
     <> ["}"]
 
 type Schema = Pred -> [Arity]
+
+type DB = [Tuple]
 
