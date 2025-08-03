@@ -2,6 +2,7 @@ module Main where
 
 import Prelude hiding (Word, lex)
 import Parse
+import ParserCombinator
 
 main = do
   putStrLn "example parses:"

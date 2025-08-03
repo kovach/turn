@@ -163,9 +163,11 @@ tests = [eg1, eg1', eg2, eg3, eg5, eg6, eg6', eg7, bad1, bad2, conf1, conf1', co
 
 ptest t = do
   let q = test t
-  putStrLn $ show t
-    <> ":\n"
-    <> unlines (map show q)
+  putStrLn $ show t <> ":"
+  mapM_ printParseResult q
+
+printParseResult (Just e, _) = putStrLn $ e <> "\n"
+printParseResult (Nothing, q) = putStrLn $ unlines (map show q)
 
 chk1 = mapM_ ptest tests
 

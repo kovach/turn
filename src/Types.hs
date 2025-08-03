@@ -33,7 +33,7 @@ instance Show Term where
   show (TermVar v) = v
   show (TermLit l) = show l
 instance Show Atom where
-  show (Atom p ts) = p <> " " <> unwords (map show ts)
+  show (Atom p ts) = "atom@(" <> p <> " " <> unwords (map show ts) <> ")"
 instance Show Temp where
   show (TempVar v) = v
   show (TempAtom p vs a) = pwrap (p <> " " <> unwords (map show (reverse vs))) <> "/" <> show a
@@ -51,7 +51,7 @@ newtype Binding = Binding [(Var, Literal)]
 instance Show Binding where
   show (Binding bs) = unlines $
     ["{"]
-    <> map (\(k,v) -> "  " <> k <> ": " <> show v) bs
+    <> map (\(k, v) -> "  " <> k <> ": " <> show v) (reverse bs)
     <> ["}"]
 
 type Schema = Pred -> [Arity]
