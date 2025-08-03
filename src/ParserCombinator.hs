@@ -1,0 +1,122 @@
+-- reminding myself how parser combinators work
+module ParserCombinator where
+
+import Types
+
+import Prelude hiding ( sequence )
+import Data.List
+import Data.Char
+import Control.Monad.Except hiding ( sequence )
+
+
+
+type Error = String
+newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
+
+instance Functor Parser where
+  fmap f p = Parser $ \s -> do
+    (a, b) <- unParser p s
+    pure (f a, b )
+
+instance Applicative Parser where
+  pure x = Parser $ \s -> Right (x, s)
+  liftA2 f p q = Parser $ \s -> do
+    (a, s') <- unParser p s
+    (b, s'') <- unParser q s'
+    pure (f a b, s'')
+
+instance Monad Parser where
+  p >>= f = Parser $ \s -> do
+    (a, s') <- unParser p s
+    (b, s'') <- unParser (f a) s'
+    pure (b, s'')
+
+instance Semigroup a => Semigroup (Parser a) where
+  (<>) = liftA2 (<>)
+
+alt :: Parser a -> Parser a -> Parser a
+alt a b = Parser $ \s ->
+  case unParser a s of
+    Left _ -> unParser b s
+    ps -> ps
+
+(<|>) = alt
+
+none :: Parser [a]
+none = pure []
+
+many :: Parser a -> Parser [a]
+many p = ((singleton <$> p) <> many p) <|> none
+
+many1 :: Parser a -> Parser [a]
+many1 p = (singleton <$> p) <> many p
+
+charMatch :: String -> (Char -> Bool) -> Parser Char
+charMatch s f = Parser (charMatch' s f)
+charMatch' _ f (x : xs) | f x = pure (x, xs)
+charMatch' err _ _ = throwError $ "[expected: " <> err <> "]"
+
+char :: Char -> Parser Char
+char c = charMatch [c] (== c)
+
+lower = charMatch "lower case character" isLower
+upper = charMatch "upper case character" isUpper
+alphaNum = charMatch "alphanumeric" isAlphaNum
+idChar = charMatch "alpha num -></_" isIdChar
+  where
+    isIdChar c = case c of
+      '-' -> True; '>' -> True; '<' -> True; '/' -> True; '_' -> True
+      _ -> isAlphaNum c
+
+sequence :: [Parser a] -> Parser [a]
+sequence [] = none
+sequence (p : ps) = do
+  x <- p
+  xs <- sequence ps
+  pure (x : xs)
+
+both :: Parser a -> Parser b -> Parser (a,b)
+both = liftA2 (,)
+
+string :: String -> Parser String
+string = sequence . map char
+
+sepBy :: Parser a -> Parser b -> Parser [b]
+sepBy sep p = ((singleton <$> p) <> many (sep *> p)) <|> none
+
+optional :: Parser a -> Parser (Maybe a)
+optional p = (Just <$> p) <|> pure Nothing
+
+sepByTrailing :: Parser a -> Parser b -> Parser [b]
+sepByTrailing sep p = ((singleton <$> p) <> many (sep *> p) <* optional sep) <|> none
+
+-- todo
+isws ' ' = True
+isws '\n' = True
+isws '\t' = True
+isws _ = False
+
+ws = many $ charMatch "whitespace" isws
+ws1 = many1 (charMatch "whitespace" isws)
+
+commaSep = sepBy (char ',' *> ws)
+commaSep' = sepByTrailing (char ',' *> ws)
+wsSep = sepBy ws1
+
+-- Language Parsers
+predicate = (singleton <$> lower) <> many idChar
+variable = (singleton <$> upper) <> many idChar
+
+term = TermVar <$> variable
+atom = Atom <$> predicate <*> (ws1 *> wsSep term)
+query = commaSep atom
+
+data Statement
+  = NewVar Var
+  | NewTuple Tuple
+  | SubStatement [Statement]
+  | QueryBranch Atom
+
+test1 = do
+  print $ unParser predicate "foo/bar"
+  print $ unParser predicate "foo->bar"
