@@ -6,10 +6,25 @@ import Control.Monad.Writer (WriterT, runWriterT, tell)
 import Control.Monad.Except
 import Data.Char
 import Data.Maybe
+import Data.List ( intercalate )
 
 import Types
 import Join
 import Util
+
+data Temp
+  -- a partially applied atom with `Arity` missing arguments. vars are in reverse order
+  = TempAtom Pred [Var] Arity
+  | TempVar Var -- a variable
+  | Temps [Temp] | Push | Pop
+  deriving (Eq)
+
+instance Show Temp where
+  show (TempVar v) = v
+  show (TempAtom p vs a) = pwrap (show p <> " " <> unwords (map show (reverse vs))) <> "/" <> show a
+  show (Temps ts) = "[" <> intercalate " | " (map show ts) <> "]"
+  show Push = "push"
+  show Pop = "pop"
 
 type M a = ExceptT String (WriterT [Atom] (StateT Int [])) a
 

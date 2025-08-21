@@ -9,7 +9,6 @@ import Data.Char
 import Control.Monad.Except hiding ( sequence )
 
 
-
 type Error = String
 newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
 
@@ -30,6 +29,14 @@ instance Monad Parser where
     (a, s') <- unParser p s
     (b, s'') <- unParser (f a) s'
     pure (b, s'')
+
+instance MonadError String Parser where
+  throwError msg = Parser (\_ -> throwError msg)
+  -- ?
+  catchError m f = Parser $ \s ->
+    case unParser m s of
+      Left e -> unParser (f e) s
+      Right v -> Right v
 
 instance Semigroup a => Semigroup (Parser a) where
   (<>) = liftA2 (<>)
@@ -62,11 +69,19 @@ char c = charMatch [c] (== c)
 lower = charMatch "lower case character" isLower
 upper = charMatch "upper case character" isUpper
 alphaNum = charMatch "alphanumeric" isAlphaNum
+digit = charMatch "alphanumeric" isDigit
 idChar = charMatch "alpha num -></_" isIdChar
   where
     isIdChar c = case c of
       '-' -> True; '>' -> True; '<' -> True; '/' -> True; '_' -> True
       _ -> isAlphaNum c
+
+nat :: Parser Int
+nat = do
+  ds <- many1 digit
+  case (reads ds :: [(Int, String)]) of
+    [(i,"")] -> pure i
+    _ -> throwError "expected natural number"
 
 sequence :: [Parser a] -> Parser [a]
 sequence [] = none
@@ -105,11 +120,13 @@ wsSep = sepBy ws1
 
 -- Language Parsers
 predicate = (singleton <$> lower) <> many idChar
-variable = (singleton <$> upper) <> many idChar
+variable = (singleton <$> (upper <|> char '?' <|> char '_')) <> many idChar
 
-term = TermVar <$> variable
-atom = Atom <$> predicate <*> (ws1 *> wsSep term)
-query = commaSep atom
+term =
+  (TermVar <$> variable)
+  <|> (TermPred . Pred <$> predicate)
+--atom = Atom <$> predicate <*> (ws1 *> wsSep term)
+--query = commaSep atom
 
 data Statement
   = NewVar Var
@@ -120,3 +137,5 @@ data Statement
 test1 = do
   print $ unParser predicate "foo/bar"
   print $ unParser predicate "foo->bar"
+
+data Definition = Definition String [Atom]
