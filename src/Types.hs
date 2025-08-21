@@ -3,7 +3,6 @@
 module Types where
 
 import Data.String
-import Control.Monad.State
 
 type Var = String
 newtype Pred = Pred String
@@ -47,19 +46,6 @@ newtype Binding = Binding [(Var, Value)]
 
 type Schema = Pred -> [Arity]
 type Timestamp = Int
-type DB = [(BasicTuple)] -- todo
-
--- indirection: not sure if IO (or maybe branching?) needed
-class Monad m => DBState m where
-  fresh  :: m Int
-  insert :: BasicTuple -> m ()
-
-data DBStateRec = DBStateRec
-  { counter :: Int
-  , db :: DB }
-
-type M a = State DBStateRec a
-
 instance Num Literal where
   fromInteger = LitInt . fromIntegral
 instance Num Value where

@@ -1,10 +1,12 @@
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE FunctionalDependencies, OverloadedStrings #-}
 module REPL where
 
 import Control.Monad
+import Control.Monad.State
 import Data.IORef
 import Control.Exception
 import System.IO
+import Control.Monad.State
 
 import Types
 import Join
@@ -39,40 +41,64 @@ data Operation
   deriving Show
 data Story = Story [Binding] [Operation]
   deriving Show
-data St = St { db :: DB, stories :: [Story] }
-  deriving Show
 
-initialState :: St
-initialState = St {db=[], stories=[]}
+type Db = [(Timestamp, BasicTuple)]
+
+data DbStateRec db = DbStateRec
+  { counter :: Int
+  , db :: db
+  , stories :: [Story]
+  }
+
+emptyDbRec :: DbStateRec Db
+emptyDbRec = DbStateRec 0 [] []
+
+--instance Monad m => DbState (StateT (DbStateRec Db) m) Db where
+fresh :: MonadState (DbStateRec db) m => m Int
+fresh = do
+  v <- gets counter
+  modify $ \s -> s { counter = v + 1 }
+  pure v
+insert :: MonadState (DbStateRec Db) m => BasicTuple -> m ()
+insert t = do
+  i <- fresh
+  modify $ \s -> s { db = (i, t) : db s }
 
 isEmptyStory (Story _ []) = True
 isEmptyStory _ = False
 
-step :: Command -> St -> St
-step (Step n) st@St {db, stories} =
+modStories f = modify $ \s -> s { stories = f (stories s) }
+
+step :: MonadState (DbStateRec Db) m => Command -> m ()
+step (Step n) = do
+  stories <- gets stories
   case splitAt (n-1) stories of
-    (_, []) -> st
-    (pre, Story _ [] : rest) -> St {db, stories= pre <> rest}
+    (_, []) -> pure ()
+    (pre, Story _ [] : rest) -> modStories $ \_ -> pre <> rest
     (pre, Story bs (o : os) : rest) ->
       case o of
-        Insert p ->
-          let db' = foldr (\b acc -> substitute b p : acc) db bs in
-          St {db= db', stories= pre <> [Story bs os] <> rest}
-        Query (ActorObject p) ->
-          let bs' = bjoins bs (unifyPattern db p)
-          in St {db, stories= pre <> [Story bs' os] <> rest}
-        Query (User i (Right p)) ->
-          let bs' = bjoins bs (unifyPattern db p)
-          in St {db, stories= pre <> [Story bs $ Query (User i (Left bs')) : os] <> rest}
+        Insert p -> do
+          --let db' = foldr (\b acc -> substitute b p : acc) db bs in
+          forM_ bs (\b -> insert (substitute b p))
+          modStories $ \_ -> pre <> [Story bs os] <> rest
+        Query (ActorObject p) -> do
+          d <- gets (map snd . db) -- todo
+          let bs' = bjoins bs (unifyPattern d p)
+          modStories $ \_ -> pre <> [Story bs' os] <> rest
+        Query (User i (Right p)) -> do
+          d <- gets (map snd . db) -- todo
+          let bs' = bjoins bs (unifyPattern d p)
+          modStories $ \_ -> pre <> [Story bs $ Query (User i (Left bs')) : os] <> rest
         _ -> throw BadInput
-step (Choose rule choices) st@St {db, stories} =
+step (Choose rule choices) = do
+  stories <- gets stories
   case splitAt (rule-1) stories of
-    (_, []) -> st
+    (_, []) -> pure ()
     (pre, Story _ (o : os) : rest) ->
       case o of
-        Query (User _ (Left cs)) ->
+        Query (User _ (Left cs)) -> do
           let bs' = map (\i -> cs !! (i-1)) choices
-          in St {db, stories= pre <> [Story bs' os] <> rest}
+          modStories $ \_ -> pre <> [Story bs' os] <> rest
         _ -> error "todo"
     _ -> error "invalid story selection"
 
@@ -90,68 +116,70 @@ chooseP = mkStory
   [ Query $ User "" $ Right $ Pattern "p" [TermVar "X", TermVar "Y"]
   , Insert $ Pattern "choice" [TermVar "X", TermVar "Y"] ]
 
-i p ts = Insert (Pattern (Pred p) ts)
+ins p ts = Insert (Pattern (Pred p) ts)
 
-main = do
-    f <- readFile fileName
-    ref :: IORef St <- newIORef (St {db=[], stories= [
+main = evalStateT main' testState
+
+testState = DbStateRec
+  { counter=0
+  , db= []
+  , stories= [
       mkStory
-        [ i "p" ["a", "b"]
+        [ ins "p" ["a", "b"]
         , Insert $ Pattern (Pred "p") ["b", "a"]
         ],
       chooseP,
       mkStory [
         Query $ ActorObject $ Pattern "p" [TermVar "X", TermVar "Y"],
         Insert $ Pattern "q" [TermVar "X", TermVar "Y"]
-      ]]})
+      ]] }
 
-    forM_ (lines f) (\x -> doLine ref x >> handleTrivial ref)
-
-    handle (\case { UserInterrupt -> putStrLn "done."; e -> throwIO e }) $
-      go ref
+main' :: StateT (DbStateRec Db) IO ()
+main' = do
+    f <- liftIO $ readFile fileName
+    forM_ (lines f) (\x -> doLine x >> handleTrivial)
+    go
 
   where
-    printState ref = do
-      St {db} <- readIORef ref
-      putStrLn $
+    printState = do
+      db <- gets db
+      liftIO $ putStrLn $
         "db: " <> show db
         -- <>"\nstories:\n" <> indentation <> unlines (map show stories)
 
-    handleTrivial ref = do
-      St {stories} <- readIORef ref
-      case pickAny (isEmptyStory . snd) (enumerate stories) of
+    handleTrivial = do
+      st <- gets stories
+      case pickAny (isEmptyStory . snd) (enumerate st) of
         (Just (i, _), _) -> do
-          doLine ref (show i) -- todo
-          handleTrivial ref
+          doLine (show i) -- todo
+          handleTrivial
         _ -> pure ()
 
-    go ref = do
-      handleTrivial ref
-      St {stories} <- readIORef ref
+    go = do
+      handleTrivial
+      stories <- gets stories
       case stories of
-        [] -> printState ref >> putStrLn "done."
+        [] -> do
+          printState
+          liftIO $ putStrLn "done."
         _ -> do
-          prompt ref
-          putStr "> " >> hFlush stdout
-          getLine >>= doLine ref
-          go ref
+          prompt
+          liftIO $ putStr "> " >> hFlush stdout
+          (liftIO getLine) >>= doLine
+          go
 
     indentation = "  "
 
-    prompt ref = do
-      putStrLn "---"
-      printState ref
-      St {stories} <- readIORef ref
+    prompt = do
+      liftIO $ putStrLn "---"
+      printState
+      stories <- gets stories
       forM_ (enumerate stories) $ \(i,q) ->
-        putStrLn $
+        liftIO $ putStrLn $
           indentation <> show i <> ": " <> show q
 
-    doLine ref line = do
+    --doLine :: IORef RefType -> String -> IO ()
+    doLine line = do
       case parseCommand line of
-        Left e -> putStrLn $ "error: " <> e
-        Right p -> catch (modifyIORef' ref (step p))
-          (\case { BadInput -> putStrLn $ "bad choice"})
-
-
-{-
--}
+        Left e -> liftIO $ putStrLn $ "error: " <> e
+        Right p -> step p

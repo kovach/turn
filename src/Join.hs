@@ -14,12 +14,19 @@ toList (Binding bs) = bs
 
 toPattern (Atom p ts) = Pattern p ts
 
-unifyPattern :: DB -> Pattern -> [Binding]
-unifyPattern db (Pattern p ts) = mapMaybe ok db
+unifyPattern :: Foldable t => t BasicTuple -> Pattern -> [Binding]
+unifyPattern db (Pattern p ts) = foldr ok [] db
   where
     n = length ts
-    ok (BasicTuple p' vs) =
+
+    ok t acc =
+      case ok' t of
+        Nothing -> acc
+        Just b -> b : acc
+
+    ok' (BasicTuple p' vs) =
       if p == p' && length vs == n then foldM unify emptyBinding (zip ts vs) else Nothing
+
     unify subst (TermVar v, l) = Just (extend subst v l)
     unify subst (TermLit l, v) = if valueOfLit l == v then Just subst else Nothing
     unify _ _ = error $ "invalid pattern" <> show p
@@ -35,7 +42,7 @@ bjoin b1 b2 = foldM step b1 $ toList b2
 bjoins :: [Binding] -> [Binding] -> [Binding]
 bjoins as bs = flip concatMap as (\a -> mapMaybe (bjoin a) bs)
 
-joins :: DB -> [Pattern] -> [Binding]
+joins :: Foldable t => t BasicTuple -> [Pattern] -> [Binding]
 joins db ps = foldl bjoins [emptyBinding] (map (unifyPattern db) ps)
 
 substitute :: Binding -> Pattern -> BasicTuple
