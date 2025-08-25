@@ -8,9 +8,9 @@ import Data.Maybe
 import Control.Monad ( foldM )
 
 emptyBinding = Binding []
+extend :: Binding -> Var -> Value -> Binding
 extend (Binding subst) v l = Binding ((v,l) : subst)
 bindLookup k (Binding bs) = P.lookup k bs
-toList (Binding bs) = bs
 
 toPattern (Atom p ts) = Pattern p ts
 
@@ -32,7 +32,7 @@ unifyPattern db (Pattern p ts) = foldr ok [] db
     unify _ _ = error $ "invalid pattern" <> show p
 
 bjoin :: Binding -> Binding -> Maybe Binding
-bjoin b1 b2 = foldM step b1 $ toList b2
+bjoin b (Binding bs) = foldM step b bs
   where
     step subst (k,v) =
       case bindLookup k subst of
@@ -45,9 +45,13 @@ bjoins as bs = flip concatMap as (\a -> mapMaybe (bjoin a) bs)
 joins :: Foldable t => t BasicTuple -> [Pattern] -> [Binding]
 joins db ps = foldl bjoins [emptyBinding] (map (unifyPattern db) ps)
 
+subTerm :: Binding -> Term -> Value
+subTerm b (TermVar v) =
+  case (bindLookup v b) of
+    Nothing -> error $ "missing key: " <> v
+    Just x -> x
+subTerm _ (TermLit l) = valueOfLit l
+subTerm _ _ = error "todo"
+
 substitute :: Binding -> Pattern -> BasicTuple
-substitute b (Pattern p ts) = BasicTuple p (map fix ts)
-  where
-    fix (TermVar v) = fromJust (bindLookup v b)
-    fix (TermLit l) = valueOfLit l
-    fix _ = error "todo"
+substitute b (Pattern p ts) = BasicTuple p (map (subTerm b) ts)

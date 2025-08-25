@@ -10,9 +10,10 @@ newtype Pred = Pred String
 type Sym = String
 type Arity = Int
 type Id = String
-data Literal = LitInt Int | LitSym Sym
+type Scope = Id
+data Literal = LitInt Int | LitSym Sym | LitScope Scope
   deriving (Eq, Ord)
-data Value = ValInt Int | ValSym Sym
+data Value = ValInt Int | ValSym Sym | ValScope Scope
   deriving (Show, Eq, Ord)
 newtype RawQuery = RawQuery [[String]]
   deriving (Show, Eq, Ord)
@@ -30,6 +31,7 @@ data Pattern = Pattern Pred [Term]
 
 valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitSym i) = ValSym i
+valueOfLit (LitScope i) = ValScope i
 
 data EpisodeState = Pre | Active | Post | Done
   deriving (Eq, Ord)
@@ -43,6 +45,7 @@ data Tuple = FTuple FormTuple | TTuple TimeTuple
   deriving (Eq, Ord)
 
 newtype Binding = Binding [(Var, Value)]
+  deriving (Eq, Ord)
 
 type Schema = Pred -> [Arity]
 type Timestamp = Int
@@ -76,6 +79,7 @@ pwrap x = "(" <> x <> ")"
 instance Show Literal where
   show (LitInt i) = show i
   show (LitSym s) = show s
+  show (LitScope s) = "[scope|" <> show s <> "]"
 --instance Show Term where
 --  show (TermVar v) = v
 --  show (TermLit l) = show l
