@@ -8,54 +8,10 @@ import System.IO
 import Types
 import Join
 import ParserCombinator
+import qualified EpisodeParser as P
+import Episode
 
 fileName = "test.log"
-
-data Command
-  = Step Int
-  | Choose Int [Int]
-
-parseCommand  :: String -> Either Error Command
-parseCommand str = fst <$> unParser p str
-  where
-    p :: Parser Command
-    p = ((Step <$> nat)) <|> ((string "c") *> (Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
-
-data Assertion
-  = Moment { scope :: Term, momentId :: Var, pattern :: Pattern }
-  | Object { scope :: Term, pattern :: Pattern }
-  deriving (Eq, Show)
-
-data Actor
-  = User Id (Either [Binding] Pattern)
-  | QueryObjects Pattern
-  | QueryMoments Timestamp Pattern
-  deriving (Eq, Show)
-
-data Operation
-  = Posit Assertion
-  | Query Actor
-  deriving (Eq, Show)
-
-data Story = Story
-  { storyContext :: [Binding],
-    storyBody :: [Operation] }
-  deriving (Show, Eq)
-
-data DbEntry = DbEntry
-  { timestamp :: Timestamp
-  , entryParent :: Scope
-  , entryTuple :: BasicTuple }
-  deriving (Show, Eq)
-
-type Db = [DbEntry]
-
-data DbStateRec db = DbStateRec
-  { counter :: Int
-  , db :: db
-  , stories :: [Story]
-  }
-  deriving (Eq)
 
 emptyDbRec :: DbStateRec Db
 emptyDbRec = DbStateRec 0 [] []
@@ -152,6 +108,7 @@ chooseP = mkStory
 
 ins p ts = Posit $ object (Pattern (Pred p) ts)
 
+
 main = evalStateT main' testState
 
 testState = DbStateRec
@@ -213,6 +170,9 @@ main' = do
         liftIO $ putStrLn $
           indentation <> show i <> ": " <> show q
 
+    parseCommand  :: String -> Either Error Command
+    parseCommand str = fst <$> unParser P.command str
+
     doLine line = do
       case parseCommand line of
         Left e -> liftIO $ putStrLn $ "error: " <> e
@@ -223,11 +183,11 @@ main' = do
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
 
 {- next:
-[x]generate scopes
-elaborated query notation
+[x]elaborated query notation
 tuple scope on insert/begin
 compute db view from scope
 query scope update on match moment
+pred lifting
 note blockers
   ?determined by scope
 compute blocks

@@ -9,7 +9,6 @@ import Data.Char
 import Control.Monad.Except hiding ( sequence )
 
 
-type Error = String
 newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
 
 instance Functor Parser where
@@ -61,7 +60,7 @@ many1 p = (singleton <$> p) <> many p
 charMatch :: String -> (Char -> Bool) -> Parser Char
 charMatch s f = Parser (charMatch' s f)
 charMatch' _ f (x : xs) | f x = pure (x, xs)
-charMatch' err _ _ = throwError $ "[expected: " <> err <> "]"
+charMatch' err _ _ = throwError $ "[expected: '" <> err <> "']"
 
 char :: Char -> Parser Char
 char c = charMatch [c] (== c)
@@ -118,13 +117,13 @@ commaSep = sepBy (char ',' *> ws)
 commaSep' = sepByTrailing (char ',' *> ws)
 wsSep = sepBy ws1
 
+brackets x = char '[' *> x <* char ']'
+parens x = char '(' *> x <* char ')'
+
 -- Language Parsers
 predicate = (singleton <$> lower) <> many idChar
 variable = (singleton <$> (upper <|> char '?' <|> char '_')) <> many idChar
 
-term =
-  (TermVar <$> variable)
-  <|> (TermPred . Pred <$> predicate)
 --atom = Atom <$> predicate <*> (ws1 *> wsSep term)
 --query = commaSep atom
 
@@ -137,5 +136,3 @@ data Statement
 test1 = do
   print $ unParser predicate "foo/bar"
   print $ unParser predicate "foo->bar"
-
-data Definition = Definition String [Atom]

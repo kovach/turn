@@ -4,6 +4,8 @@ module Types where
 
 import Data.String
 
+type Error = String
+
 type Var = String
 newtype Pred = Pred String
   deriving (Eq, Ord, Show)
