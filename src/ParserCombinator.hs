@@ -11,6 +11,12 @@ import Control.Monad.Except hiding ( sequence )
 
 newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
 
+assertParse x s =
+  case unParser x s of
+    Right (v,"") -> v
+    Right (v,remaining) -> error $ "incomplete parse:\n" <> show v <> "\n" <> remaining
+    Left e -> error e
+
 instance Functor Parser where
   fmap f p = Parser $ \s -> do
     (a, b) <- unParser p s
@@ -121,6 +127,7 @@ brackets x = char '[' *> x <* char ']'
 parens x = char '(' *> x <* char ')'
 
 -- Language Parsers
+identifier = (singleton <$> idChar) <> many idChar
 predicate = (singleton <$> lower) <> many idChar
 variable = (singleton <$> (upper <|> char '?' <|> char '_')) <> many idChar
 

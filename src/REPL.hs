@@ -35,7 +35,7 @@ insertMoment :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m Scope
 insertMoment sc (BasicTuple p ts) = do
   i <- fresh
   name <- freshMomentId "todo"
-  modify $ \s -> s { db = DbEntry i sc (BasicTuple p (ValScope name : ts)) : db s }
+  modify $ \s -> s { db = DbEntry i sc (BasicTuple p (ValSym name : ts)) : db s }
   pure name
 
 isEmptyBranch (Story [] _) = True
@@ -56,12 +56,12 @@ step (Step n) = do
       case o of
         Posit (Object sc p) -> do
           --let db' = foldr (\b acc -> substitute b p : acc) db bs in
-          forM_ bs $ \b -> let ValScope x = subTerm b sc in insert x (substitute b p)
+          forM_ bs $ \b -> let ValSym x = subTerm b sc in insert x (substitute b p)
           putStories $ pre <> [Story bs os] <> rest
         Posit (Moment sc it p) -> do
-          bs' <- mapM (\b -> let ValScope x = subTerm b sc in do
+          bs' <- mapM (\b -> let ValSym x = subTerm b sc in do
             name <- insertMoment x (substitute b p)
-            pure $ extend b it (ValScope name)) bs
+            pure $ extend b it (ValSym name)) bs
           putStories $ pre <> [Story bs' {- !block on next state : -}os] <> rest
           pure ()
         Query (QueryMoments ts p) -> do
@@ -105,12 +105,10 @@ pickAny p (x : xs) = let (r, xs') = pickAny p xs in (r, x : xs')
 
 mkStory s = Story [emptyBinding] s
 
-defaultScope = TermLit $ LitScope "root"
+defaultScope = TermLit $ LitSym "root"
 object = Object defaultScope
 
-chooseP = mkStory
-  [ Query $ User "" $ Right $ Pattern "p" [TermVar "X", TermVar "Y"]
-  , Posit $ object $ Pattern "choice" [TermVar "X", TermVar "Y"] ]
+parseStory = assertParse P.story
 
 ins p ts = Posit $ object (Pattern (Pred p) ts)
 
@@ -124,22 +122,16 @@ main = do
   f <- case lookup "--file" args of
     Just fn ->
       readFile fn
-    Nothing -> readFile fileName
+    Nothing -> pure "" -- readFile fileName
   evalStateT (main' f) testState
 
 testState = DbStateRec
   { counter=0
   , db= []
-  , stories= [
-      mkStory
-        [ ins "p" ["a", "b"]
-        , Posit $ object $ Pattern (Pred "p") ["b", "a"]
-        ],
-      chooseP,
-      mkStory [
-        Query $ QueryObjects $ Pattern "p" [TermVar "X", TermVar "Y"],
-        Posit $ object $ Pattern "q" [TermVar "X", TermVar "Y"]
-      ]] }
+  , stories=
+    [ parseStory "+['root]p 'a 'b, +['root]p 'b 'a"
+    , parseStory "?[user](p X Y), +['root]choice X Y"
+    , parseStory "?p X Y, +['root]q X Y" ]}
 
 main' :: String -> StateT (DbStateRec Db) IO ()
 main' f = do
@@ -199,7 +191,6 @@ main' f = do
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
 
 {- next:
-[x]unit tests
 compute db view from scope
 query scope update on match moment
 pred lifting

@@ -10,10 +10,12 @@ pred = T.Pred <$> predicate
 
 -- X | pred
 term :: Parser T.Term
-term =
-  (T.TermVar <$> variable)
-  <|> (T.TermPred <$> pred)
-  <|> (T.TermLit . T.LitInt <$> nat)
+term = v <|> p <|> n <|> sym
+  where
+    v = (T.TermVar <$> variable)
+    p = (T.TermPred <$> pred)
+    n = (T.TermLit . T.LitInt <$> nat)
+    sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
 
 -- pred X Y
 pattern :: Parser T.Pattern
@@ -53,7 +55,7 @@ operation = (E.Posit <$> posit) <|> (E.Query <$> query)
     posit = char '+' *> assertion
     query = char '?' *> actor
 
-story = E.Story [] <$> commaSep operation
+story = E.Story [T.emptyBinding] <$> commaSep operation
 
 command :: Parser E.Command
 command = step <|> choose <|> assert

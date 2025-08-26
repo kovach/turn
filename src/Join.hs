@@ -7,7 +7,6 @@ import Types
 import Data.Maybe
 import Control.Monad ( foldM )
 
-emptyBinding = Binding []
 extend :: Binding -> Var -> Value -> Binding
 extend (Binding subst) v l = Binding ((v,l) : subst)
 bindLookup k (Binding bs) = P.lookup k bs
