@@ -5,6 +5,7 @@ import Types
 data Command
   = Step Int
   | Choose Int [Int]
+  | Assert Int
 
 data Assertion
   = Moment { scope :: Term, momentId :: Var, pattern :: Pattern }

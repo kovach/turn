@@ -4,6 +4,7 @@ module REPL where
 import Control.Monad
 import Control.Monad.State
 import System.IO
+import System.Environment
 
 import Types
 import Join
@@ -88,6 +89,11 @@ step (Choose rule choices) = do
           putStories $ pre <> [Story bs' os] <> rest
         _ -> error "todo"
     _ -> pure () -- incorrect
+step (Assert numTuples) = do
+  d <- gets db
+  let n = length d
+  if (n /= numTuples) then error $ "expected " <> show numTuples <> " but saw " <> show n <> " in db:\n" <> unlines (map show d)
+                      else pure ()
 
 enumerate :: [a] -> [(Int, a)]
 enumerate = zip [1..]
@@ -108,8 +114,18 @@ chooseP = mkStory
 
 ins p ts = Posit $ object (Pattern (Pred p) ts)
 
+pairs (a : b : rs) = (a,b) : pairs rs
+pairs [_] = error "requires even number of arguments"
+pairs _ = []
 
-main = evalStateT main' testState
+main :: IO ()
+main = do
+  args <- pairs <$> getArgs
+  f <- case lookup "--file" args of
+    Just fn ->
+      readFile fn
+    Nothing -> readFile fileName
+  evalStateT (main' f) testState
 
 testState = DbStateRec
   { counter=0
@@ -125,9 +141,9 @@ testState = DbStateRec
         Posit $ object $ Pattern "q" [TermVar "X", TermVar "Y"]
       ]] }
 
-main' :: StateT (DbStateRec Db) IO ()
-main' = do
-    f <- liftIO $ readFile fileName
+main' :: String -> StateT (DbStateRec Db) IO ()
+main' f = do
+    --f <- liftIO $ readFile fileName
     forM_ (lines f) (\x -> doLine x >> handleTrivial)
     go
 
@@ -183,8 +199,7 @@ main' = do
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
 
 {- next:
-[x]elaborated query notation
-tuple scope on insert/begin
+[x]unit tests
 compute db view from scope
 query scope update on match moment
 pred lifting

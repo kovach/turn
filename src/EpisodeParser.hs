@@ -56,10 +56,11 @@ operation = (E.Posit <$> posit) <|> (E.Query <$> query)
 story = E.Story [] <$> commaSep operation
 
 command :: Parser E.Command
-command =
-  (E.Step <$> nat) <|>
-  ((string "c") *> (E.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
-
+command = step <|> choose <|> assert
+  where
+    step = (E.Step <$> nat)
+    choose = ((string "c") *> (E.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
+    assert = string "assert" *> ws1 *> (E.Assert <$> nat)
 
 test2 = map (unParser story)
   [ "+[Root]edge 1 2, +[Root]edge 2 3, ?edge A B"
