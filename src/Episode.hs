@@ -17,11 +17,14 @@ data ObjectPattern = ObjectPattern
   deriving (Eq, Show)
 
 data MomentPattern = MomentPattern
-  { mom_scope :: Maybe Term, mom_id :: Maybe Term, mom_pattern :: Pattern }
+  { mom_scope :: Maybe Term
+  , mom_id :: Maybe Term
+  , mom_pattern :: Pattern
+  , mom_child :: Maybe Story }
   deriving (Eq, Show)
 
 pattern ElabObj sc p = ObjectPattern (Just sc) p
-pattern ElabMom sc it p = MomentPattern (Just sc) (Just it) p
+pattern ElabMom sc it p = MomentPattern (Just sc) (Just it) p Nothing
 
 data Assertion
   = AssMoment MomentPattern
@@ -29,7 +32,7 @@ data Assertion
   deriving (Eq, Show)
 
 pattern ElabAssertObj sc p ts = AssObject (ObjectPattern (Just sc) (Pattern p ts))
-pattern ElabAssertMom sc it p ts = AssMoment (MomentPattern (Just sc) (Just it) (Pattern p ts))
+pattern ElabAssertMom sc it p ts = AssMoment (MomentPattern (Just sc) (Just it) (Pattern p ts) Nothing)
 
 data Actor
   = User Term (Either [Binding] ObjectPattern) -- todo story
@@ -42,9 +45,10 @@ data Operation
   | Query Actor
   deriving (Eq, Show)
 
-data Story = Story
+type Story = [Operation]
+data StoryRec = StoryRec
   { storyContext :: [Binding],
-    storyBody :: [Operation] }
+    storyBody :: Story }
   deriving (Show, Eq)
 
 data DbEntry = DbEntry
@@ -57,7 +61,7 @@ type Db = [DbEntry]
 data DbStateRec db = DbStateRec
   { counter :: Int
   , db :: db
-  , stories :: [Story]
+  , stories :: [StoryRec]
   }
   deriving (Eq)
 

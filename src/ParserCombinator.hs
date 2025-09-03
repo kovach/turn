@@ -15,7 +15,7 @@ fullParse :: Show a => Parser a -> String -> Either String a
 fullParse x s =
   case unParser x s of
     Right (v,"") -> Right v
-    Right (v,remaining) -> Left $ "incomplete parse:\n" <> show v <> "\n" <> remaining
+    Right (v,remaining) -> Left $ "incomplete parse:\n" <> show v <> "\nremaining: " <> remaining
     Left e -> Left e
 
 assertParse x s =
@@ -129,8 +129,9 @@ commaSep = sepBy (char ',' *> ws)
 commaSep' = sepByTrailing (char ',' *> ws)
 wsSep = sepBy ws1
 
-brackets x = char '[' *> x <* char ']'
-parens x = char '(' *> x <* char ')'
+brackets x = char '[' *> ws *> x <* ws <* char ']'
+braces x = char '{' *> ws *> x <* ws <* char '}'
+parens x = char '(' *> ws *> x <* ws <* char ')'
 
 -- Language Parsers
 identifier = (singleton <$> idChar) <> many idChar

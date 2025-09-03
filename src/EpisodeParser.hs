@@ -2,7 +2,6 @@ module EpisodeParser where
 
 import ParserCombinator
 import qualified Types as T
-import qualified Binding as B
 import qualified Episode as E
 import Prelude hiding (pred)
 
@@ -40,7 +39,8 @@ momentPattern = do
   p <- pred
   it <- optional (brackets term)
   ts <- many (ws1 *> term)
-  pure $ E.MomentPattern sc it (T.Pattern p ts)
+  child <- ws *> optional (braces story)
+  pure $ E.MomentPattern sc it (T.Pattern p ts) child
 
 -- [T]foo X
 -- [T]foo[It] X
@@ -58,7 +58,7 @@ operation = (E.Posit <$> posit) <|> (E.Query <$> query)
     posit = char '+' *> assertion
     query = char '?' *> actor
 
-story = E.Story [B.empty] <$> commaSep operation
+story = commaSep operation
 
 command :: Parser E.Command
 command = step <|> choose <|> assert

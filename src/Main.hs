@@ -3,6 +3,7 @@ module Main where
 import Prelude hiding (Word, lex)
 import REPL
 import EpisodeParser
+import ParserCombinator
 
 -- main = do
 --   putStrLn "example parses:"
