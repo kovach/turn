@@ -3,7 +3,6 @@ module Main where
 import Prelude hiding (Word, lex)
 import REPL
 import EpisodeParser
-import ParserCombinator
 
 -- main = do
 --   putStrLn "example parses:"
@@ -13,14 +12,5 @@ import ParserCombinator
 --   chk "cat saw X"
 --   chk "(friend X) on Y"
 
+--main = mapM_ print test2
 main = REPL.main
-
-{-
-
-# Notes
-
-# Todo
-  repl
-  articles
--}
-

@@ -1,21 +1,40 @@
+{-# LANGUAGE PatternSynonyms #-}
 module Episode where
 
+import Control.Monad.State
+
 import Types
+import Binding (Binding)
 
 data Command
   = Step Int
   | Choose Int [Int]
   | Assert Int
+  deriving Show
 
-data Assertion
-  = Moment { scope :: Term, momentId :: Var, pattern :: Pattern }
-  | Object { scope :: Term, pattern :: Pattern }
+data ObjectPattern = ObjectPattern
+  { obj_scope :: Maybe Term, obj_pattern :: Pattern }
   deriving (Eq, Show)
 
+data MomentPattern = MomentPattern
+  { mom_scope :: Maybe Term, mom_id :: Maybe Term, mom_pattern :: Pattern }
+  deriving (Eq, Show)
+
+pattern ElabObj sc p = ObjectPattern (Just sc) p
+pattern ElabMom sc it p = MomentPattern (Just sc) (Just it) p
+
+data Assertion
+  = AssMoment MomentPattern
+  | AssObject ObjectPattern
+  deriving (Eq, Show)
+
+pattern ElabAssertObj sc p ts = AssObject (ObjectPattern (Just sc) (Pattern p ts))
+pattern ElabAssertMom sc it p ts = AssMoment (MomentPattern (Just sc) (Just it) (Pattern p ts))
+
 data Actor
-  = User Id (Either [Binding] Pattern) -- todo story
-  | QueryObjects Pattern
-  | QueryMoments Timestamp Pattern
+  = User Term (Either [Binding] ObjectPattern) -- todo story
+  | QueryObjects ObjectPattern
+  | QueryMoments Timestamp MomentPattern
   deriving (Eq, Show)
 
 data Operation
@@ -30,7 +49,6 @@ data Story = Story
 
 data DbEntry = DbEntry
   { timestamp :: Timestamp
-  , entryParent :: Scope
   , entryTuple :: BasicTuple }
   deriving (Show, Eq)
 
@@ -42,4 +60,21 @@ data DbStateRec db = DbStateRec
   , stories :: [Story]
   }
   deriving (Eq)
+
+fresh :: MonadState (DbStateRec db) m => m Int
+fresh = do
+  v <- gets counter
+  modify $ \s -> s { counter = v + 1 }
+  pure v
+
+freshVar :: MonadState (DbStateRec db) m => m Term
+freshVar = do
+  v <- gets counter
+  modify $ \s -> s { counter = v + 1 }
+  pure $ TermVar (show v)
+
+freshMomentId n = do
+  v <- gets counter
+  modify $ \s -> s { counter = v + 1 }
+  pure $ n <> show v
 

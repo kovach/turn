@@ -1,17 +1,49 @@
 module Join where
 
-import Prelude hiding ( lookup )
-import qualified Prelude as P
-import Types
-
+import Control.Monad.State
 import Data.Maybe
-import Control.Monad ( foldM )
 
-extend :: Binding -> Var -> Value -> Binding
-extend (Binding subst) v l = Binding ((v,l) : subst)
-bindLookup k (Binding bs) = P.lookup k bs
+import Types
+import Binding (Binding(..))
+import qualified Binding as B
+import Episode
 
-toPattern (Atom p ts) = Pattern p ts
+addParentScope :: Scope -> BasicTuple -> BasicTuple
+addParentScope s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
+
+addScopeId :: Scope -> BasicTuple -> BasicTuple
+addScopeId s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
+
+insert :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m ()
+insert sc t = do
+  i <- fresh
+  modify $ \s -> s { db = DbEntry i (addParentScope sc t) : db s }
+
+insertMoment :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m Scope
+insertMoment parent t = do
+  name <- freshMomentId "todo"
+  let scopeId = name : parent
+  insert parent (addScopeId scopeId t)
+  pure scopeId
+
+unifyVal :: Binding -> Term -> Value -> Maybe Binding
+unifyVal subst (TermVar var) v =
+  case B.lookup var subst of
+    Nothing -> Just (B.extend subst var v)
+    Just v' -> if v' == v then Just subst else Nothing
+unifyVal subst (TermLit l) v = if valueOfLit l == v then Just subst else Nothing
+unifyVal _ t _ = error $ "invalid pattern" <> show t
+
+unifyPattern1 :: Binding -> BasicTuple -> Pattern -> Maybe Binding
+unifyPattern1 b (BasicTuple p' vs) (Pattern p ts) =
+    if p == p'
+       && length vs == length ts
+    then foldM unify b (zip ts vs)
+    else Nothing
+  where
+    unify subst (TermVar v, l) = Just (B.extend subst v l)
+    unify subst (TermLit l, v) = if valueOfLit l == v then Just subst else Nothing
+    unify _ _ = error $ "invalid pattern" <> show p
 
 unifyPattern :: Foldable t => t BasicTuple -> Pattern -> [Binding]
 unifyPattern db (Pattern p ts) = foldr ok [] db
@@ -24,29 +56,43 @@ unifyPattern db (Pattern p ts) = foldr ok [] db
         Just b -> b : acc
 
     ok' (BasicTuple p' vs) =
-      if p == p' && length vs == n then foldM unify emptyBinding (zip ts vs) else Nothing
+      if p == p' && length vs == n then foldM unify B.empty (zip ts vs) else Nothing
 
-    unify subst (TermVar v, l) = Just (extend subst v l)
+    unify subst (TermVar v, l) = Just (B.extend subst v l)
     unify subst (TermLit l, v) = if valueOfLit l == v then Just subst else Nothing
     unify _ _ = error $ "invalid pattern" <> show p
 
-bjoin :: Binding -> Binding -> Maybe Binding
-bjoin b (Binding bs) = foldM step b bs
-  where
-    step subst (k,v) =
-      case bindLookup k subst of
-        Nothing -> pure $ extend subst k v
-        Just v' -> if v == v' then pure subst else Nothing
+unifyObjPattern :: Binding -> BasicTuple -> ObjectPattern -> Maybe Binding
+unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
+  b0 <- unifyVal b sc pval
+  b1 <- unifyPattern1 b0 (BasicTuple pr vs) p
+  pure b1
+unifyObjPattern _ _ _ = error "unelab"
+
+unifyMomPattern :: Binding -> BasicTuple -> MomentPattern -> Maybe Binding
+unifyMomPattern b (BasicTuple pr (pval : itval : vs)) (ElabMom sc it p) = do
+  b0 <- unifyVal b sc pval
+  b1 <- unifyVal b0 it itval
+  b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
+  pure b2
+unifyMomPattern _ _ _ = error "unelab"
+
+selectMoments :: Binding -> Timestamp -> MomentPattern -> Db -> [Binding]
+selectMoments b ts p = mapMaybe $ \DbEntry{timestamp, entryTuple} ->
+  if timestamp > ts then unifyMomPattern b entryTuple p else Nothing
+
+selectObjects :: Binding -> ObjectPattern -> Db -> [Binding]
+selectObjects b p = mapMaybe $ \DbEntry{entryTuple} -> unifyObjPattern b entryTuple p
 
 bjoins :: [Binding] -> [Binding] -> [Binding]
-bjoins as bs = flip concatMap as (\a -> mapMaybe (bjoin a) bs)
+bjoins as bs = flip concatMap as (\a -> mapMaybe (B.join a) bs)
 
 joins :: Foldable t => t BasicTuple -> [Pattern] -> [Binding]
-joins db ps = foldl bjoins [emptyBinding] (map (unifyPattern db) ps)
+joins db ps = foldl' bjoins [B.empty] (map (unifyPattern db) ps)
 
 subTerm :: Binding -> Term -> Value
 subTerm b (TermVar v) =
-  case (bindLookup v b) of
+  case (B.lookup v b) of
     Nothing -> error $ "missing key: " <> v
     Just x -> x
 subTerm _ (TermLit l) = valueOfLit l

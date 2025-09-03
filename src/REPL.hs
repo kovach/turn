@@ -4,9 +4,11 @@ module REPL where
 import Control.Monad
 import Control.Monad.State
 import System.IO
+import Data.Maybe
 import System.Environment
 
 import Types
+import qualified Binding as B
 import Join
 import ParserCombinator
 import qualified EpisodeParser as P
@@ -16,27 +18,6 @@ fileName = "test.log"
 
 emptyDbRec :: DbStateRec Db
 emptyDbRec = DbStateRec 0 [] []
-
-fresh :: MonadState (DbStateRec db) m => m Int
-fresh = do
-  v <- gets counter
-  modify $ \s -> s { counter = v + 1 }
-  pure v
-freshMomentId n = do
-  v <- gets counter
-  modify $ \s -> s { counter = v + 1 }
-  pure $ n <> show v
-insert :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m ()
-insert sc t = do
-  i <- fresh
-  modify $ \s -> s { db = DbEntry i sc t : db s }
-
-insertMoment :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m Scope
-insertMoment sc (BasicTuple p ts) = do
-  i <- fresh
-  name <- freshMomentId "todo"
-  modify $ \s -> s { db = DbEntry i sc (BasicTuple p (ValSym name : ts)) : db s }
-  pure name
 
 isEmptyBranch (Story [] _) = True
 isEmptyBranch _ = False
@@ -54,30 +35,45 @@ step (Step n) = do
     (pre, Story _ [] : rest) -> putStories $ pre <> rest
     (pre, Story bs (o : os) : rest) ->
       case o of
-        Posit (Object sc p) -> do
+        Posit (AssObject (ElabObj sc p)) -> do
           --let db' = foldr (\b acc -> substitute b p : acc) db bs in
-          forM_ bs $ \b -> let ValSym x = subTerm b sc in insert x (substitute b p)
+          forM_ bs $ \b ->
+            case subTerm b sc of
+              ValScope x -> insert x (substitute b p)
+              e -> error $ show e
           putStories $ pre <> [Story bs os] <> rest
-        Posit (Moment sc it p) -> do
-          bs' <- mapM (\b -> let ValSym x = subTerm b sc in do
-            name <- insertMoment x (substitute b p)
-            pure $ extend b it (ValSym name)) bs
+        Posit (AssMoment (ElabMom par (TermVar itVar) p)) -> do
+          bs' <- mapM (\b ->
+            let ValScope parVal = subTerm b par
+            in do
+              name <- insertMoment parVal (substitute b p)
+              pure $ B.extend b itVar (ValScope name)) bs
           putStories $ pre <> [Story bs' {- !block on next state : -}os] <> rest
           pure ()
+        Posit e -> error $ "bad posit: " <> show e
+        --Query (QueryMoments ts em@(ElabMom par it p)) -> do
+        --  --d <- gets (map entryTuple . filter ((> ts) . timestamp) . db) -- todo: takeWhile
+        --  let ValScope parVal = subTerm b par
+        --  d <- gets (localMomDb parVal . db)
+        --  current <- gets counter
+        --  let bs' = bjoins bs (unifyPattern d p)
+        --  putStories $ pre <> [Story bs (Query (QueryMoments current em) : os), Story bs' os] <> rest
         Query (QueryMoments ts p) -> do
-          d <- gets (map entryTuple . filter ((> ts) . timestamp) . db) -- todo: takeWhile
           current <- gets counter
-          let bs' = bjoins bs (unifyPattern d p)
+          d <- gets db
+          let bs' = flip concatMap bs $ \b -> selectMoments b ts p d
           putStories $ pre <> [Story bs (Query (QueryMoments current p) : os), Story bs' os] <> rest
         Query (QueryObjects p) -> do
-          d <- gets (map entryTuple . db) -- todo
-          let bs' = bjoins bs (unifyPattern d p)
+          d <- gets db
+          let bs' = flip concatMap bs $ \b -> selectObjects b p d
           putStories $ pre <> [Story bs' os] <> rest
         Query (User i (Right p)) -> do
-          d <- gets (map entryTuple . db) -- todo
-          let bs' = bjoins bs (unifyPattern d p)
+          d <- gets db
+          --let bs' = bjoins bs (unifyPattern d p)
+          let bs' = flip concatMap bs $ \b -> selectObjects b p d
           putStories $ pre <> [Story bs $ Query (User i (Left bs')) : os] <> rest
         Query (User _ (Left _)) -> pure () -- incorrect
+        Query _ -> error "bad query"
 step (Choose rule choices) = do
   stories <- gets stories
   case splitAt (rule-1) stories of
@@ -103,18 +99,54 @@ pickAny _ [] = (Nothing, [])
 pickAny p (x : xs) | p x = (Just x, xs)
 pickAny p (x : xs) = let (r, xs') = pickAny p xs in (r, x : xs')
 
-mkStory s = Story [emptyBinding] s
+mkStory s = Story [B.empty] s
 
-defaultScope = TermLit $ LitSym "root"
-object = Object defaultScope
+defaultScope = TermLit $ LitScope []
+object y = AssObject (ObjectPattern (Just (TermLit (LitScope []))) y)
 
-parseStory = assertParse P.story
+elabVar :: MonadState (DbStateRec Db) m => Maybe Term -> m Term
+elabVar Nothing = freshVar
+elabVar (Just v) = pure v
 
-ins p ts = Posit $ object (Pattern (Pred p) ts)
+parseStory :: MonadState (DbStateRec Db) m => String -> m Story
+parseStory = fixStory . assertParse P.story
+  where
+    fixStory s = do
+      x <- mapM fixOperation $ storyBody s
+      pure $ s { storyBody = x }
+    fixObjectPattern (ObjectPattern par p) = do
+      let par' = Just $ fromMaybe (TermLit (LitScope [])) par
+      pure $ ObjectPattern par' p
+    fixMomentPattern (MomentPattern par it p) = do
+      let par' = Just $ fromMaybe (TermLit (LitScope [])) par
+      it' <- Just <$> elabVar it
+      pure $ MomentPattern par' it' p
+    fixOperation (Posit (AssMoment p)) = do
+      p' <- fixMomentPattern p
+      pure $ Posit (AssMoment p')
+    fixOperation (Posit (AssObject op)) = do
+      op' <- fixObjectPattern op
+      pure $ Posit (AssObject op')
+    fixOperation (Query (QueryObjects op)) = do
+      op' <- fixObjectPattern op
+      pure $ Query (QueryObjects (op'))
+    fixOperation (Query (QueryMoments ts p)) = do
+      p' <- fixMomentPattern p
+      pure $ Query (QueryMoments ts (p'))
+    fixOperation (Query (User t (Right p))) = do
+      p' <- fixObjectPattern p
+      pure $ Query (User t (Right p'))
+    fixOperation x = pure $ x
 
 pairs (a : b : rs) = (a,b) : pairs rs
 pairs [_] = error "requires even number of arguments"
 pairs _ = []
+
+-- todo load script
+--runTests = forM_ files $ \fn -> do
+--    readFile fn >>= \f -> evalStateT (main' f) testState
+--  where
+--    files = ["tests/1.log"]
 
 main :: IO ()
 main = do
@@ -123,19 +155,22 @@ main = do
     Just fn ->
       readFile fn
     Nothing -> pure "" -- readFile fileName
-  evalStateT (main' f) testState
+  evalStateT (main' f) emptyState
 
-testState = DbStateRec
-  { counter=0
-  , db= []
-  , stories=
-    [ parseStory "+['root]p 'a 'b, +['root]p 'b 'a"
-    , parseStory "?[user](p X Y), +['root]choice X Y"
-    , parseStory "?p X Y, +['root]q X Y" ]}
+emptyState = DbStateRec
+    { counter=0
+    , db= []
+    , stories= [] }
+
+initTestState = do
+  s1 <- parseStory "+p 'a 'b, +p 'b 'a"
+  s2 <- parseStory "?['you](p X Y), +choice X Y"
+  s3 <- parseStory "?p X Y, +q X Y"
+  modify $ \s -> s { stories = [s1,s2,s3] }
 
 main' :: String -> StateT (DbStateRec Db) IO ()
 main' f = do
-    --f <- liftIO $ readFile fileName
+    initTestState
     forM_ (lines f) (\x -> doLine x >> handleTrivial)
     go
 
@@ -178,11 +213,8 @@ main' f = do
         liftIO $ putStrLn $
           indentation <> show i <> ": " <> show q
 
-    parseCommand  :: String -> Either Error Command
-    parseCommand str = fst <$> unParser P.command str
-
     doLine line = do
-      case parseCommand line of
+      case fullParse P.command line of
         Left e -> liftIO $ putStrLn $ "error: " <> e
         Right p -> do
           s0 <- get
@@ -191,10 +223,4 @@ main' f = do
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
 
 {- next:
-compute db view from scope
-query scope update on match moment
-pred lifting
-note blockers
-  ?determined by scope
-compute blocks
 -}

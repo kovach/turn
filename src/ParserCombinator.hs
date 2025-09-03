@@ -11,10 +11,16 @@ import Control.Monad.Except hiding ( sequence )
 
 newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
 
-assertParse x s =
+fullParse :: Show a => Parser a -> String -> Either String a
+fullParse x s =
   case unParser x s of
-    Right (v,"") -> v
-    Right (v,remaining) -> error $ "incomplete parse:\n" <> show v <> "\n" <> remaining
+    Right (v,"") -> Right v
+    Right (v,remaining) -> Left $ "incomplete parse:\n" <> show v <> "\n" <> remaining
+    Left e -> Left e
+
+assertParse x s =
+  case fullParse x s of
+    Right v -> v
     Left e -> error e
 
 instance Functor Parser where
@@ -134,11 +140,11 @@ variable = (singleton <$> (upper <|> char '?' <|> char '_')) <> many idChar
 --atom = Atom <$> predicate <*> (ws1 *> wsSep term)
 --query = commaSep atom
 
-data Statement
-  = NewVar Var
-  | NewTuple Tuple
-  | SubStatement [Statement]
-  | QueryBranch Atom
+--data Statement
+--  = NewVar Var
+--  | NewTuple Tuple
+--  | SubStatement [Statement]
+--  | QueryBranch Atom
 
 test1 = do
   print $ unParser predicate "foo/bar"

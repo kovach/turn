@@ -2,6 +2,7 @@ module EpisodeParser where
 
 import ParserCombinator
 import qualified Types as T
+import qualified Binding as B
 import qualified Episode as E
 import Prelude hiding (pred)
 
@@ -21,41 +22,43 @@ term = v <|> p <|> n <|> sym
 pattern :: Parser T.Pattern
 pattern = T.Pattern <$> pred <*> (many (ws1 *> term))
 
+-- foo
+-- [S]foo
+objectPattern :: Parser E.ObjectPattern
+objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
+  where
+    thing = brackets term
+
+-- ~foo
+-- ~[T]foo
+-- ~foo[It]
+-- ~[T]foo[It]
+momentPattern :: Parser E.MomentPattern
+momentPattern = do
+  _ <- char '~'
+  sc <- optional (brackets term)
+  p <- pred
+  it <- optional (brackets term)
+  ts <- many (ws1 *> term)
+  pure $ E.MomentPattern sc it (T.Pattern p ts)
+
 -- [T]foo X
 -- [T]foo[It] X
 assertion :: Parser E.Assertion
-assertion = obj <|> mom
-  where
-    obj = do
-      sc <- (brackets term)
-      p <- pred
-      ts <- many (ws1 *> term)
-      pure $ E.Object sc (T.Pattern p ts)
-
-    p1 = do
-      t <- term
-      _ <- char ':'
-      it <- variable
-      pure (t, it)
-
-    mom = do
-      (sc, it) <- (brackets p1)
-      p <- pred
-      ts <- many (ws1 *> term)
-      pure $ E.Moment sc it (T.Pattern p ts)
+assertion = (E.AssMoment <$> momentPattern) <|> (E.AssObject <$> objectPattern)
 
 actor = user <|> obj <|> mom
   where
-    user = E.User <$> brackets predicate <*> (parens $ Right <$> pattern)
-    obj = E.QueryObjects <$> pattern
-    mom = char '~' *> (E.QueryMoments 0 <$> pattern)
+    user = E.User <$> brackets term <*> (parens $ Right <$> objectPattern)
+    obj = E.QueryObjects <$> objectPattern
+    mom = E.QueryMoments 0 <$> momentPattern
 
 operation = (E.Posit <$> posit) <|> (E.Query <$> query)
   where
     posit = char '+' *> assertion
     query = char '?' *> actor
 
-story = E.Story [T.emptyBinding] <$> commaSep operation
+story = E.Story [B.empty] <$> commaSep operation
 
 command :: Parser E.Command
 command = step <|> choose <|> assert
@@ -64,6 +67,10 @@ command = step <|> choose <|> assert
     choose = ((string "c") *> (E.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
     assert = string "assert" *> ws1 *> (E.Assert <$> nat)
 
-test2 = map (unParser story)
-  [ "+[Root]edge 1 2, +[Root]edge 2 3, ?edge A B"
-  , "+[Root:X]foo 1, +[X]bar 2, ?[player](edge E)" ]
+test2 = map check
+    [ "+[Root]edge 1 2, +[Root]edge 2 3, ?edge A B"
+    , "+~[Root]foo[X] 1, +[X]bar 2, ?[player](edge E)" ]
+  where
+    check x = case unParser story x of
+              Right (v, "") -> v
+              e -> error (show e)
