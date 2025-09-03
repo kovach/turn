@@ -62,9 +62,22 @@ unifyPattern db (Pattern p ts) = foldr ok [] db
     unify subst (TermLit l, v) = if valueOfLit l == v then Just subst else Nothing
     unify _ _ = error $ "invalid pattern" <> show p
 
+-- succeeds if value scope is a prefix of term scope
+unifyObjectScope :: Binding -> Term -> Value -> Maybe Binding
+unifyObjectScope b _ (ValScope []) = pure b
+unifyObjectScope b (TermLit (LitScope patternScope)) (ValScope (v : _)) = do
+  guard $ v `elem` patternScope
+  pure b
+unifyObjectScope b (TermVar var) (ValScope scope@(v : _)) =
+  case B.lookup var b of
+    Nothing -> pure $ B.extend b var (ValScope scope)
+    Just (ValScope x) -> guard (v `elem` x) >> pure b
+    _ -> error "no"
+unifyObjectScope _ _ _ = error "no"
+
 unifyObjPattern :: Binding -> BasicTuple -> ObjectPattern -> Maybe Binding
 unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
-  b0 <- unifyVal b sc pval
+  b0 <- unifyObjectScope b sc pval
   b1 <- unifyPattern1 b0 (BasicTuple pr vs) p
   pure b1
 unifyObjPattern _ _ _ = error "unelab"

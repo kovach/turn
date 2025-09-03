@@ -177,7 +177,8 @@ initTestState1 = do
 
 initTestState2 :: StateT (DbStateRec Db) IO ()
 initTestState2 = do
-  s1 <- parseStory "+~p 'a 'b { +foo 1 }"
+  --s1 <- parseStory "+foo 0, ?foo Y"
+  s1 <- parseStory "+foo 0, +~p { +foo 1, ?foo X }, ?foo Y, +bar X Y"
   modify $ \s -> s { stories = [s1] }
 
 main' :: String -> StateT (DbStateRec Db) IO ()
@@ -223,7 +224,7 @@ main' f = do
       stories <- gets stories
       forM_ (enumerate stories) $ \(i,q) ->
         liftIO $ putStrLn $
-          indentation <> show i <> ": " <> show q
+          indentation <> show i <> "[" <> show (length $ storyBody q) <> "]: " <> show q
 
     doLine line = do
       case fullParse P.command line of
