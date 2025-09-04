@@ -1,0 +1,14 @@
++p 'a 'b, +p 'b 'a.
+?['you](p X Y), +choice X Y.
+?p X Y, +q X Y.
+---
+1.
+1.
+assert 2.
+1.
+c 1 1.
+1.
+assert 3.
+1.
+1.
+assert 5.

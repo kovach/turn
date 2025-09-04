@@ -60,12 +60,22 @@ operation = (E.Posit <$> posit) <|> (E.Query <$> query)
 
 story = commaSep operation
 
+program :: Parser [E.Story]
+program = many (ws *> story <* ws <* char '.')
+
 command :: Parser E.Command
 command = step <|> choose <|> assert
   where
     step = (E.Step <$> nat)
     choose = ((string "c") *> (E.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
     assert = string "assert" *> ws1 *> (E.Assert <$> nat)
+
+inputFile :: Parser ([E.Story], [E.Command])
+inputFile = do
+  p <- program
+  _ <- ws *> string "---" <* ws
+  c <- sepByTrailing (char '.' <* ws) command
+  pure (p, c)
 
 test2 = map check
     [ "+[Root]edge 1 2, +[Root]edge 2 3, ?edge A B"

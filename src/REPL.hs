@@ -51,13 +51,6 @@ step (Step n) = do
           putStories $ pre <> [StoryRec bs' {- !block on next state : -}os] <> rest
           pure ()
         Posit e -> error $ "bad posit: " <> show e
-        --Query (QueryMoments ts em@(ElabMom par it p)) -> do
-        --  --d <- gets (map entryTuple . filter ((> ts) . timestamp) . db) -- todo: takeWhile
-        --  let ValScope parVal = subTerm b par
-        --  d <- gets (localMomDb parVal . db)
-        --  current <- gets counter
-        --  let bs' = bjoins bs (unifyPattern d p)
-        --  putStories $ pre <> [StoryRec bs (Query (QueryMoments current em) : os), StoryRec bs' os] <> rest
         Query (QueryMoments ts p) -> do
           current <- gets counter
           d <- gets db
@@ -73,7 +66,6 @@ step (Step n) = do
           let bs' = flip concatMap bs $ \b -> selectObjects b p d
           putStories $ pre <> [StoryRec bs $ Query (User i (Left bs')) : os] <> rest
         Query (User _ (Left _)) -> pure () -- incorrect
-        Query _ -> error "bad query"
 step (Choose rule choices) = do
   stories <- gets stories
   case splitAt (rule-1) stories of
@@ -112,10 +104,10 @@ rootScopeTerm = TermLit (LitScope [])
 
 parseStory :: forall m. MonadState (DbStateRec Db) m => String -> m StoryRec
 parseStory = (StoryRec [B.empty] <$>) . fixStory rootScopeTerm . assertParse P.story
+
+fixStory :: forall m. MonadState (DbStateRec Db) m => Term -> Story -> m Story
+fixStory parent s = concat <$> mapM (fixOperation parent) s
   where
-    fixStory :: Term -> Story -> m Story
-    fixStory parent s = do
-      concat <$> mapM (fixOperation parent) s
     fixObjectPattern par0 (ObjectPattern par p) = do
       let par' = Just $ fromMaybe par0 par
       pure $ ObjectPattern par' p
@@ -124,7 +116,7 @@ parseStory = (StoryRec [B.empty] <$>) . fixStory rootScopeTerm . assertParse P.s
       itVar <- elabVar it
       let it' = Just itVar
       rest <- case ms of
-                Just s -> fixStory itVar s
+                Just ms' -> fixStory itVar ms'
                 _ -> pure []
       pure $ (MomentPattern par' it' p Nothing, rest)
     fixOperation par (Posit (AssMoment p)) = do
@@ -149,17 +141,16 @@ pairs [_] = error "requires even number of arguments"
 pairs _ = []
 
 -- todo load script
---runTests = forM_ files $ \fn -> do
---    readFile fn >>= \f -> evalStateT (main' f) testState
---  where
---    files = ["tests/1.log"]
+runTests = forM_ files $ \fn -> do
+    readFile fn >>= \f -> evalStateT (main' f) emptyState
+  where
+    files = ["tests/1.log", "tests/2.log"]
 
 main :: IO ()
 main = do
   args <- pairs <$> getArgs
   f <- case lookup "--file" args of
-    Just fn ->
-      readFile fn
+    Just fn -> readFile fn
     Nothing -> pure "" -- readFile fileName
   evalStateT (main' f) emptyState
 
@@ -168,23 +159,18 @@ emptyState = DbStateRec
     , db= []
     , stories= [] }
 
-initTestState1 :: StateT (DbStateRec Db) IO ()
-initTestState1 = do
-  s1 <- parseStory "+p 'a 'b, +p 'b 'a"
-  s2 <- parseStory "?['you](p X Y), +choice X Y"
-  s3 <- parseStory "?p X Y, +q X Y"
-  modify $ \s -> s { stories = [s1,s2,s3] }
+loadFile :: String -> StateT (DbStateRec Db) IO [Command]
+loadFile f = do
+  let (stories, commands) = assertParse P.inputFile f
+  stories' <- mapM ((StoryRec [B.empty] <$>) . fixStory rootScopeTerm) stories
+  modify $ \s -> s { stories = stories' }
+  pure commands
 
-initTestState2 :: StateT (DbStateRec Db) IO ()
-initTestState2 = do
-  --s1 <- parseStory "+foo 0, ?foo Y"
-  s1 <- parseStory "+foo 0, +~p { +foo 1, ?foo X }, ?foo Y, +bar X Y"
-  modify $ \s -> s { stories = [s1] }
 
 main' :: String -> StateT (DbStateRec Db) IO ()
 main' f = do
-    initTestState2
-    forM_ (lines f) (\x -> doLine x >> handleTrivial)
+    commands <- loadFile f
+    forM_ commands (\x -> doCommand x >> handleTrivial)
     go
 
   where
@@ -226,6 +212,12 @@ main' f = do
         liftIO $ putStrLn $
           indentation <> show i <> "[" <> show (length $ storyBody q) <> "]: " <> show q
 
+    doCommand p = do
+      s0 <- get
+      step p
+      s <- get
+      if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
+
     doLine line = do
       case fullParse P.command line of
         Left e -> liftIO $ putStrLn $ "error: " <> e
@@ -234,6 +226,3 @@ main' f = do
           step p
           s <- get
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
-
-{- next:
--}

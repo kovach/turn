@@ -84,7 +84,7 @@ unifyObjPattern _ _ _ = error "unelab"
 
 unifyMomPattern :: Binding -> BasicTuple -> MomentPattern -> Maybe Binding
 unifyMomPattern b (BasicTuple pr (pval : itval : vs)) (ElabMom sc it p) = do
-  b0 <- unifyVal b sc pval
+  b0 <- unifyVal b sc pval -- todo
   b1 <- unifyVal b0 it itval
   b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
   pure b2
