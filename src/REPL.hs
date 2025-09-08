@@ -42,11 +42,12 @@ step (Step n) = do
               ValScope x -> insert x (substitute b p)
               e -> error $ show e
           putStories $ pre <> [StoryRec bs os] <> rest
-        Posit (AssMoment (ElabMom par (TermVar itVar) p)) -> do
+        Posit (AssMoment (ElabMom par (TermVar itVar) _ p)) -> do
           bs' <- mapM (\b ->
             let ValScope parVal = subTerm b par
             in do
-              name <- insertMoment parVal (substitute b p)
+              -- todo
+              name <- insertMoment (0) parVal (substitute b p)
               pure $ B.extend b itVar (ValScope name)) bs
           putStories $ pre <> [StoryRec bs' {- !block on next state : -}os] <> rest
           pure ()
@@ -111,14 +112,14 @@ fixStory parent s = concat <$> mapM (fixOperation parent) s
     fixObjectPattern par0 (ObjectPattern par p) = do
       let par' = Just $ fromMaybe par0 par
       pure $ ObjectPattern par' p
-    fixMomentPattern par0 (MomentPattern par it p ms) = do
+    fixMomentPattern par0 (MomentPattern par it st p ms) = do
       let par' = Just $ fromMaybe par0 par
       itVar <- elabVar it
       let it' = Just itVar
       rest <- case ms of
                 Just ms' -> fixStory itVar ms'
                 _ -> pure []
-      pure $ (MomentPattern par' it' p Nothing, rest)
+      pure $ (MomentPattern par' it' st p Nothing, rest)
     fixOperation par (Posit (AssMoment p)) = do
       (p', ps) <- fixMomentPattern par p
       pure $ [Posit (AssMoment p')] <> ps
@@ -226,3 +227,8 @@ main' f = do
           step p
           s <- get
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
+
+{-
+compute if stage blocked.
+add stage patterns to grammar.
+-}

@@ -14,16 +14,23 @@ addParentScope s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
 addScopeId :: Scope -> BasicTuple -> BasicTuple
 addScopeId s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
 
+addStage :: Stage -> BasicTuple -> BasicTuple
+addStage s (BasicTuple p vs) = BasicTuple p (ValInt s : vs)
+
+-- tuple format:
+-- predicate [ parentScope, ... values ]
 insert :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m ()
 insert sc t = do
   i <- fresh
   modify $ \s -> s { db = DbEntry i (addParentScope sc t) : db s }
 
-insertMoment :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m Scope
-insertMoment parent t = do
+-- moment format:
+-- predicate [ parentScope, currentScope, stage marker, ... values ]
+insertMoment :: MonadState (DbStateRec Db) m => Stage -> Scope -> BasicTuple -> m Scope
+insertMoment st parent t = do
   name <- freshMomentId "todo"
   let scopeId = name : parent
-  insert parent (addScopeId scopeId t)
+  insert parent (addScopeId scopeId $ addStage st $ t)
   pure scopeId
 
 unifyVal :: Binding -> Term -> Value -> Maybe Binding
@@ -83,7 +90,7 @@ unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
 unifyObjPattern _ _ _ = error "unelab"
 
 unifyMomPattern :: Binding -> BasicTuple -> MomentPattern -> Maybe Binding
-unifyMomPattern b (BasicTuple pr (pval : itval : vs)) (ElabMom sc it p) = do
+unifyMomPattern b (BasicTuple pr (pval : itval : vs)) (ElabMom sc it st p) = do
   b0 <- unifyVal b sc pval -- todo
   b1 <- unifyVal b0 it itval
   b2 <- unifyPattern1 b1 (BasicTuple pr vs) p

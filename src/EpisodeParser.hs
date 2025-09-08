@@ -40,7 +40,8 @@ momentPattern = do
   it <- optional (brackets term)
   ts <- many (ws1 *> term)
   child <- ws *> optional (braces story)
-  pure $ E.MomentPattern sc it (T.Pattern p ts) child
+  -- todo: parse stage
+  pure $ E.MomentPattern sc it 0 (T.Pattern p ts) child
 
 -- [T]foo X
 -- [T]foo[It] X

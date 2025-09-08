@@ -19,12 +19,13 @@ data ObjectPattern = ObjectPattern
 data MomentPattern = MomentPattern
   { mom_scope :: Maybe Term
   , mom_id :: Maybe Term
+  , mom_stage :: Stage
   , mom_pattern :: Pattern
   , mom_child :: Maybe Story }
   deriving (Eq, Show)
 
 pattern ElabObj sc p = ObjectPattern (Just sc) p
-pattern ElabMom sc it p = MomentPattern (Just sc) (Just it) p Nothing
+pattern ElabMom sc it st p = MomentPattern (Just sc) (Just it) st p Nothing
 
 data Assertion
   = AssMoment MomentPattern
@@ -32,7 +33,7 @@ data Assertion
   deriving (Eq, Show)
 
 pattern ElabAssertObj sc p ts = AssObject (ObjectPattern (Just sc) (Pattern p ts))
-pattern ElabAssertMom sc it p ts = AssMoment (MomentPattern (Just sc) (Just it) (Pattern p ts) Nothing)
+pattern ElabAssertMom sc it st p ts = AssMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts) Nothing)
 
 data Actor
   = User Term (Either [Binding] ObjectPattern) -- todo story
@@ -64,6 +65,8 @@ data DbStateRec db = DbStateRec
   , stories :: [StoryRec]
   }
   deriving (Eq)
+
+---------------------
 
 fresh :: MonadState (DbStateRec db) m => m Int
 fresh = do

@@ -13,6 +13,7 @@ type Sym = String
 type Arity = Int
 type Id = String
 type Scope = [Id]
+type Stage = Int
 data Literal = LitInt Int | LitSym Sym | LitScope Scope
   deriving (Eq, Ord)
 data Value = ValInt Int | ValSym Sym | ValScope Scope
