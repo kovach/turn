@@ -88,14 +88,7 @@ step (Assert numTuples) = do
 
 step (Advance ts) = do
   bt <- delete ts
-  case bt of
-    -- todo: don't duplicate this convention
-    MomentTuple pr pval _ stval vs -> do
-      insertMoment (stval + 1) pval (BasicTuple pr vs)
-      pure ()
-    _ -> error ""
-
---step' (StoryRec bs (o : os)) =
+  insertSuccessor bt
 
 enumerate :: [a] -> [(Int, a)]
 enumerate = zip [1..]
@@ -245,7 +238,6 @@ main' f = do
 
 {-
 basics
-  fix moment query scope (as in unifyObjectScope)
   compute if stage blocked
 engine
   datalog

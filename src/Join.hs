@@ -38,6 +38,12 @@ insertMoment st parent t = do
   insert parent (addScopeId scopeId $ addStage st $ t)
   pure scopeId
 
+insertSuccessor :: MonadState (DbStateRec Db) m => BasicTuple -> m ()
+insertSuccessor (MomentTuple pr pval it stval vs) = do
+  i <- fresh
+  modify $ \s -> s { db = DbEntry i (MomentTuple pr pval it (stval + 1) vs) : db s }
+insertSuccessor _ = error ""
+
 delete :: MonadState (DbStateRec Db) m => Timestamp -> m BasicTuple
 delete ts = do
   d <- gets db
@@ -94,6 +100,19 @@ unifyObjectScope b (TermVar var) (ValScope scope@(v : _)) =
     _ -> error "no"
 unifyObjectScope _ _ _ = error "no"
 
+-- succeeds if term scope is a prefix of value scope
+unifyMomentScope :: Binding -> Term -> Value -> Maybe Binding
+unifyMomentScope b (TermLit (LitScope [])) _ = pure b
+unifyMomentScope b (TermLit (LitScope (v : _))) (ValScope vs) = do
+  guard (v `elem` vs)
+  pure b
+unifyMomentScope  b (TermVar var) (ValScope vs) =
+  case B.lookup var b of
+    Just (ValScope (v : _)) -> guard (v `elem` vs) >> pure b
+    Nothing -> pure $ B.extend b var (ValScope vs)
+    _ -> error "no"
+unifyMomentScope _ _ _ = error "no"
+
 unifyObjPattern :: Binding -> BasicTuple -> ObjectPattern -> Maybe Binding
 unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
   b0 <- unifyObjectScope b sc pval
@@ -101,18 +120,21 @@ unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
   pure b1
 unifyObjPattern _ _ _ = error "unelab"
 
-unifyMomPattern :: Binding -> BasicTuple -> MomentPattern -> Maybe Binding
-unifyMomPattern b (BasicTuple pr (pval : itval : ValInt stval : vs)) (ElabMom sc it st p) = do
+unifyMomPattern :: Binding -> DbEntry -> MomentPattern -> Maybe Binding
+unifyMomPattern b (DbEntry ts (BasicTuple pr (pval : itval : ValInt stval : vs)))
+                  (ElabMom sc it st p) = do
   guard (stval == st)
-  b0 <- unifyVal b sc pval -- todo
+  b0 <- unifyMomentScope b sc pval -- todo
   b1 <- unifyVal b0 it itval
   b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
-  pure b2
+  pure $ B.addDependency b2 ts
 unifyMomPattern _ _ _ = error "unelab"
 
 selectMoments :: Binding -> Timestamp -> MomentPattern -> Db -> [Binding]
-selectMoments b ts p = mapMaybe $ \DbEntry{timestamp, entryTuple} ->
-  if timestamp > ts then unifyMomPattern b entryTuple p else Nothing
+selectMoments b ts p = mapMaybe $ \e ->
+  if timestamp e > ts then do
+    unifyMomPattern b e p
+  else Nothing
 
 selectObjects :: Binding -> ObjectPattern -> Db -> [Binding]
 selectObjects b p = mapMaybe $ \DbEntry{entryTuple} -> unifyObjPattern b entryTuple p

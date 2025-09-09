@@ -5,6 +5,7 @@ import Control.Monad.State
 
 import Types
 import Binding (Binding)
+import qualified Binding as B
 
 data Command
   = Step Int
@@ -68,6 +69,10 @@ data DbStateRec db = DbStateRec
   deriving (Eq)
 
 ---------------------
+
+blocksMoment :: StoryRec -> Timestamp -> Bool
+blocksMoment StoryRec{storyContext} ts =
+  any (B.refers ts) storyContext
 
 fresh :: MonadState (DbStateRec db) m => m Int
 fresh = do
