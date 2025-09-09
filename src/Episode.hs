@@ -10,6 +10,7 @@ data Command
   = Step Int
   | Choose Int [Int]
   | Assert Int
+  | Advance Timestamp
   deriving Show
 
 data ObjectPattern = ObjectPattern
@@ -49,11 +50,11 @@ data Operation
 type Story = [Operation]
 data StoryRec = StoryRec
   { storyContext :: [Binding],
-    storyBody :: Story }
+    storyBody    :: Story }
   deriving (Show, Eq)
 
 data DbEntry = DbEntry
-  { timestamp :: Timestamp
+  { timestamp  :: Timestamp
   , entryTuple :: BasicTuple }
   deriving (Show, Eq)
 

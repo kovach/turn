@@ -1,7 +1,9 @@
+{-# LANGUAGE PatternSynonyms #-}
 module Join where
 
 import Control.Monad.State
 import Data.Maybe
+import Data.List ( find )
 
 import Types
 import Binding (Binding(..))
@@ -16,6 +18,9 @@ addScopeId s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
 
 addStage :: Stage -> BasicTuple -> BasicTuple
 addStage s (BasicTuple p vs) = BasicTuple p (ValInt s : vs)
+
+pattern ObjectTuple pred par vs = BasicTuple pred (ValScope par : vs)
+pattern MomentTuple pred par it stage vs = BasicTuple pred (ValScope par : ValScope it : ValInt stage : vs)
 
 -- tuple format:
 -- predicate [ parentScope, ... values ]
@@ -32,6 +37,13 @@ insertMoment st parent t = do
   let scopeId = name : parent
   insert parent (addScopeId scopeId $ addStage st $ t)
   pure scopeId
+
+delete :: MonadState (DbStateRec Db) m => Timestamp -> m BasicTuple
+delete ts = do
+  d <- gets db
+  let Just t = find (\t -> timestamp t == ts) d
+  modify $ \dbs -> dbs { db = filter (\t -> timestamp t /= ts) d }
+  pure (entryTuple t)
 
 unifyVal :: Binding -> Term -> Value -> Maybe Binding
 unifyVal subst (TermVar var) v =
@@ -90,7 +102,8 @@ unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
 unifyObjPattern _ _ _ = error "unelab"
 
 unifyMomPattern :: Binding -> BasicTuple -> MomentPattern -> Maybe Binding
-unifyMomPattern b (BasicTuple pr (pval : itval : vs)) (ElabMom sc it st p) = do
+unifyMomPattern b (BasicTuple pr (pval : itval : ValInt stval : vs)) (ElabMom sc it st p) = do
+  guard (stval == st)
   b0 <- unifyVal b sc pval -- todo
   b1 <- unifyVal b0 it itval
   b2 <- unifyPattern1 b1 (BasicTuple pr vs) p

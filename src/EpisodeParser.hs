@@ -1,9 +1,11 @@
 module EpisodeParser where
 
+import Prelude hiding (pred)
+import Data.Maybe
+
 import ParserCombinator
 import qualified Types as T
 import qualified Episode as E
-import Prelude hiding (pred)
 
 pred :: Parser T.Pred
 pred = T.Pred <$> predicate
@@ -28,20 +30,24 @@ objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
   where
     thing = brackets term
 
--- ~foo
+-- All combinations allowed:
+-- ~foo -- none
 -- ~[T]foo
 -- ~foo[It]
--- ~[T]foo[It]
+-- ~foo { Story }
+-- ~foo |stage|
 momentPattern :: Parser E.MomentPattern
 momentPattern = do
   _ <- char '~'
   sc <- optional (brackets term)
   p <- pred
   it <- optional (brackets term)
+  st <- optional (pipes nat)
+  let st' = fromMaybe 0 st
   ts <- many (ws1 *> term)
   child <- ws *> optional (braces story)
   -- todo: parse stage
-  pure $ E.MomentPattern sc it 0 (T.Pattern p ts) child
+  pure $ E.MomentPattern sc it st' (T.Pattern p ts) child
 
 -- [T]foo X
 -- [T]foo[It] X

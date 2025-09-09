@@ -33,40 +33,41 @@ step (Step n) = do
   case splitAt (n-1) stories of
     (_, []) -> pure ()
     (pre, StoryRec _ [] : rest) -> putStories $ pre <> rest
-    (pre, StoryRec bs (o : os) : rest) ->
-      case o of
-        Posit (AssObject (ElabObj sc p)) -> do
-          --let db' = foldr (\b acc -> substitute b p : acc) db bs in
-          forM_ bs $ \b ->
-            case subTerm b sc of
-              ValScope x -> insert x (substitute b p)
-              e -> error $ show e
-          putStories $ pre <> [StoryRec bs os] <> rest
-        Posit (AssMoment (ElabMom par (TermVar itVar) _ p)) -> do
-          bs' <- mapM (\b ->
-            let ValScope parVal = subTerm b par
-            in do
-              -- todo
-              name <- insertMoment (0) parVal (substitute b p)
-              pure $ B.extend b itVar (ValScope name)) bs
-          putStories $ pre <> [StoryRec bs' {- !block on next state : -}os] <> rest
-          pure ()
-        Posit e -> error $ "bad posit: " <> show e
-        Query (QueryMoments ts p) -> do
-          current <- gets counter
-          d <- gets db
-          let bs' = flip concatMap bs $ \b -> selectMoments b ts p d
-          putStories $ pre <> [StoryRec bs (Query (QueryMoments current p) : os), StoryRec bs' os] <> rest
-        Query (QueryObjects p) -> do
-          d <- gets db
-          let bs' = flip concatMap bs $ \b -> selectObjects b p d
-          putStories $ pre <> [StoryRec bs' os] <> rest
-        Query (User i (Right p)) -> do
-          d <- gets db
-          --let bs' = bjoins bs (unifyPattern d p)
-          let bs' = flip concatMap bs $ \b -> selectObjects b p d
-          putStories $ pre <> [StoryRec bs $ Query (User i (Left bs')) : os] <> rest
-        Query (User _ (Left _)) -> pure () -- incorrect
+    (pre, StoryRec bs (o : os) : rest) -> do
+      srs <- case o of
+               Posit (AssObject (ElabObj sc p)) -> do
+                 forM_ bs $ \b ->
+                   case subTerm b sc of
+                     ValScope x -> insert x (substitute b p)
+                     e -> error $ show e
+                 pure [StoryRec bs os]
+               Posit (AssMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p)) -> do
+                 bs' <- mapM (\b ->
+                   let ValScope parVal = subTerm b par
+                   in do
+                     -- todo
+                     name <- insertMoment (0) parVal (substitute b p)
+                     pure $ B.extend b itVar (ValScope name)) bs
+                 pure [StoryRec bs' {- !block on next state : -}os]
+               Posit e -> error $ "bad posit: " <> show e
+               Query (QueryMoments ts p) -> do
+                 current <- gets counter
+                 d <- gets db
+                 let bs' = flip concatMap bs $ \b -> selectMoments b ts p d
+                 pure [ StoryRec bs (Query (QueryMoments current p) : os)
+                   , StoryRec bs' os]
+               Query (QueryObjects p) -> do
+                 d <- gets db
+                 let bs' = flip concatMap bs $ \b -> selectObjects b p d
+                 pure $ [StoryRec bs' os]
+               Query (User i (Right p)) -> do
+                 d <- gets db
+                 --let bs' = bjoins bs (unifyPattern d p)
+                 let bs' = flip concatMap bs $ \b -> selectObjects b p d
+                 pure [StoryRec bs $ Query (User i (Left bs')) : os]
+               Query (User _ (Left _)) -> pure [StoryRec bs (o:os)] -- incorrect
+      putStories $ pre <> srs <> rest
+
 step (Choose rule choices) = do
   stories <- gets stories
   case splitAt (rule-1) stories of
@@ -78,11 +79,23 @@ step (Choose rule choices) = do
           putStories $ pre <> [StoryRec bs' os] <> rest
         _ -> error "todo"
     _ -> pure () -- incorrect
+
 step (Assert numTuples) = do
   d <- gets db
   let n = length d
   if (n /= numTuples) then error $ "expected " <> show numTuples <> " but saw " <> show n <> " in db:\n" <> unlines (map show d)
                       else pure ()
+
+step (Advance ts) = do
+  bt <- delete ts
+  case bt of
+    -- todo: don't duplicate this convention
+    MomentTuple pr pval _ stval vs -> do
+      insertMoment (stval + 1) pval (BasicTuple pr vs)
+      pure ()
+    _ -> error ""
+
+--step' (StoryRec bs (o : os)) =
 
 enumerate :: [a] -> [(Int, a)]
 enumerate = zip [1..]
@@ -147,8 +160,10 @@ runTests = forM_ files $ \fn -> do
   where
     files = ["tests/1.log", "tests/2.log"]
 
-main :: IO ()
-main = do
+main = runTests
+
+main1 :: IO ()
+main1 = do
   args <- pairs <$> getArgs
   f <- case lookup "--file" args of
     Just fn -> readFile fn
@@ -229,6 +244,13 @@ main' f = do
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
 
 {-
-compute if stage blocked.
-add stage patterns to grammar.
+basics
+  fix moment query scope (as in unifyObjectScope)
+  compute if stage blocked
+engine
+  datalog
+expressions
+  sub-story
+  predicate values
+  choice actor syntax
 -}

@@ -132,20 +132,12 @@ wsSep = sepBy ws1
 brackets x = char '[' *> ws *> x <* ws <* char ']'
 braces x = char '{' *> ws *> x <* ws <* char '}'
 parens x = char '(' *> ws *> x <* ws <* char ')'
+pipes x = char '|' *> ws *> x <* ws <* char '|'
 
 -- Language Parsers
 identifier = (singleton <$> idChar) <> many idChar
 predicate = (singleton <$> lower) <> many idChar
 variable = (singleton <$> (upper <|> char '?' <|> char '_')) <> many idChar
-
---atom = Atom <$> predicate <*> (ws1 *> wsSep term)
---query = commaSep atom
-
---data Statement
---  = NewVar Var
---  | NewTuple Tuple
---  | SubStatement [Statement]
---  | QueryBranch Atom
 
 test1 = do
   print $ unParser predicate "foo/bar"

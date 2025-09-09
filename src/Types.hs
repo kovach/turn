@@ -54,6 +54,8 @@ instance Num Literal where
   fromInteger = LitInt . fromIntegral
 instance Num Value where
   fromInteger = ValInt . fromIntegral
+instance Num Term where
+  fromInteger = TermLit . fromIntegral
 
 instance IsString Pred where
   fromString = Pred
