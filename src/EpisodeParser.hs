@@ -30,6 +30,9 @@ objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
   where
     thing = brackets term
 
+stateMarker x = string "|" *> ws *> x <* ws <* string "|"
+--stateMarker x = string "{{" *> ws *> x <* ws <* string "}}"
+
 -- All combinations allowed:
 -- ~foo -- none
 -- ~[T]foo
@@ -42,7 +45,7 @@ momentPattern = do
   sc <- optional (brackets term)
   p <- pred
   it <- optional (brackets term)
-  st <- optional (pipes nat)
+  st <- ws *> optional (stateMarker nat)
   let st' = fromMaybe 0 st
   ts <- many (ws1 *> term)
   child <- ws *> optional (braces story)
@@ -71,11 +74,13 @@ program :: Parser [E.Story]
 program = many (ws *> story <* ws <* char '.')
 
 command :: Parser E.Command
-command = step <|> choose <|> assert
+command = step <|> choose <|> assert <|> advance <|> exit
   where
     step = (E.Step <$> nat)
     choose = ((string "c") *> (E.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
     assert = string "assert" *> ws1 *> (E.Assert <$> nat)
+    advance = string "go" *> ws1 *> (E.Advance <$> nat)
+    exit = string "exit" *> pure E.Exit
 
 inputFile :: Parser ([E.Story], [E.Command])
 inputFile = do

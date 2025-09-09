@@ -121,13 +121,15 @@ unifyObjPattern b (BasicTuple pr (pval : vs)) (ElabObj sc p) = do
 unifyObjPattern _ _ _ = error "unelab"
 
 unifyMomPattern :: Binding -> DbEntry -> MomentPattern -> Maybe Binding
-unifyMomPattern b (DbEntry ts (BasicTuple pr (pval : itval : ValInt stval : vs)))
-                  (ElabMom sc it st p) = do
-  guard (stval == st)
-  b0 <- unifyMomentScope b sc pval -- todo
-  b1 <- unifyVal b0 it itval
-  b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
-  pure $ B.addDependency b2 ts
+unifyMomPattern b entry (ElabMom sc it st p) =
+  case entry of
+    (DbEntry ts (BasicTuple pr (pval : itval : ValInt stval : vs))) -> do
+      guard (stval == st)
+      b0 <- unifyMomentScope b sc pval -- todo
+      b1 <- unifyVal b0 it itval
+      b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
+      pure $ B.addDependency b2 ts
+    _ -> Nothing
 unifyMomPattern _ _ _ = error "unelab"
 
 selectMoments :: Binding -> Timestamp -> MomentPattern -> Db -> [Binding]

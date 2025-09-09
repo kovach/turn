@@ -12,6 +12,7 @@ data Command
   | Choose Int [Int]
   | Assert Int
   | Advance Timestamp
+  | Exit
   deriving Show
 
 data ObjectPattern = ObjectPattern

@@ -27,12 +27,18 @@ isEmptyStory _ = False
 modStories f = modify $ \s -> s { stories = f (stories s) }
 putStories s = modStories (\_ -> s)
 
-step :: MonadState (DbStateRec Db) m => Command -> m ()
+
+notDone :: Monad m => m Bool
+notDone = pure False
+done :: Monad m => m Bool
+done = pure True
+
+step :: MonadState (DbStateRec Db) m => Command -> m Bool
 step (Step n) = do
   stories <- gets stories
   case splitAt (n-1) stories of
-    (_, []) -> pure ()
-    (pre, StoryRec _ [] : rest) -> putStories $ pre <> rest
+    (_, []) -> notDone
+    (pre, StoryRec _ [] : rest) -> putStories (pre <> rest) >> notDone
     (pre, StoryRec bs (o : os) : rest) -> do
       srs <- case o of
                Posit (AssObject (ElabObj sc p)) -> do
@@ -66,29 +72,33 @@ step (Step n) = do
                  let bs' = flip concatMap bs $ \b -> selectObjects b p d
                  pure [StoryRec bs $ Query (User i (Left bs')) : os]
                Query (User _ (Left _)) -> pure [StoryRec bs (o:os)] -- incorrect
-      putStories $ pre <> srs <> rest
+      putStories (pre <> srs <> rest)
+      notDone
 
 step (Choose rule choices) = do
   stories <- gets stories
   case splitAt (rule-1) stories of
-    (_, []) -> pure ()
+    (_, []) -> notDone
     (pre, StoryRec _ (o : os) : rest) ->
       case o of
         Query (User _ (Left cs)) -> do
           let bs' = map (\i -> cs !! (i-1)) choices
-          putStories $ pre <> [StoryRec bs' os] <> rest
+          putStories (pre <> [StoryRec bs' os] <> rest)
+          notDone
         _ -> error "todo"
-    _ -> pure () -- incorrect
+    _ -> notDone -- incorrect
 
 step (Assert numTuples) = do
   d <- gets db
   let n = length d
   if (n /= numTuples) then error $ "expected " <> show numTuples <> " but saw " <> show n <> " in db:\n" <> unlines (map show d)
-                      else pure ()
+                      else notDone
 
 step (Advance ts) = do
   bt <- delete ts
   insertSuccessor bt
+  notDone
+step Exit = done
 
 enumerate :: [a] -> [(Int, a)]
 enumerate = zip [1..]
@@ -110,38 +120,38 @@ elabVar (Just v) = pure v
 rootScopeTerm = TermLit (LitScope [])
 
 parseStory :: forall m. MonadState (DbStateRec Db) m => String -> m StoryRec
-parseStory = (StoryRec [B.empty] <$>) . fixStory rootScopeTerm . assertParse P.story
+parseStory = (StoryRec [B.empty] <$>) . elabStory rootScopeTerm . assertParse P.story
 
-fixStory :: forall m. MonadState (DbStateRec Db) m => Term -> Story -> m Story
-fixStory parent s = concat <$> mapM (fixOperation parent) s
+elabStory :: forall m. MonadState (DbStateRec Db) m => Term -> Story -> m Story
+elabStory parent s = concat <$> mapM (elabOperation parent) s
   where
-    fixObjectPattern par0 (ObjectPattern par p) = do
+    elabObjectPattern par0 (ObjectPattern par p) = do
       let par' = Just $ fromMaybe par0 par
       pure $ ObjectPattern par' p
-    fixMomentPattern par0 (MomentPattern par it st p ms) = do
+    elabMomentPattern par0 (MomentPattern par it st p ms) = do
       let par' = Just $ fromMaybe par0 par
       itVar <- elabVar it
       let it' = Just itVar
       rest <- case ms of
-                Just ms' -> fixStory itVar ms'
+                Just ms' -> elabStory itVar ms'
                 _ -> pure []
       pure $ (MomentPattern par' it' st p Nothing, rest)
-    fixOperation par (Posit (AssMoment p)) = do
-      (p', ps) <- fixMomentPattern par p
+    elabOperation par (Posit (AssMoment p)) = do
+      (p', ps) <- elabMomentPattern par p
       pure $ [Posit (AssMoment p')] <> ps
-    fixOperation par (Posit (AssObject op)) = do
-      op' <- fixObjectPattern par op
+    elabOperation par (Posit (AssObject op)) = do
+      op' <- elabObjectPattern par op
       pure $ [Posit (AssObject op')]
-    fixOperation par (Query (QueryObjects op)) = do
-      op' <- fixObjectPattern par op
+    elabOperation par (Query (QueryObjects op)) = do
+      op' <- elabObjectPattern par op
       pure $ [Query (QueryObjects (op'))]
-    fixOperation par (Query (QueryMoments ts p)) = do
-      (p', ps) <- fixMomentPattern par p
+    elabOperation par (Query (QueryMoments ts p)) = do
+      (p', ps) <- elabMomentPattern par p
       pure $ [Query (QueryMoments ts (p'))] <> ps
-    fixOperation par (Query (User t (Right p))) = do
-      p' <- fixObjectPattern par p
+    elabOperation par (Query (User t (Right p))) = do
+      p' <- elabObjectPattern par p
       pure $ [Query (User t (Right p'))]
-    fixOperation _ x = pure [x]
+    elabOperation _ x = pure [x]
 
 pairs (a : b : rs) = (a,b) : pairs rs
 pairs [_] = error "requires even number of arguments"
@@ -151,7 +161,7 @@ pairs _ = []
 runTests = forM_ files $ \fn -> do
     readFile fn >>= \f -> evalStateT (main' f) emptyState
   where
-    files = ["tests/1.log", "tests/2.log"]
+    files = ["tests/1.log", "tests/2.log", "tests/3.log"]
 
 main = runTests
 
@@ -171,22 +181,33 @@ emptyState = DbStateRec
 loadFile :: String -> StateT (DbStateRec Db) IO [Command]
 loadFile f = do
   let (stories, commands) = assertParse P.inputFile f
-  stories' <- mapM ((StoryRec [B.empty] <$>) . fixStory rootScopeTerm) stories
+  stories' <- mapM ((StoryRec [B.empty] <$>) . elabStory rootScopeTerm) stories
   modify $ \s -> s { stories = stories' }
   pure commands
 
+class PP a where
+  pp :: a -> String
+
+instance PP Db where
+  pp = unlines . map pp
+instance PP DbEntry where
+  pp DbEntry{timestamp, entryTuple} =
+    show timestamp <> ":" <> show entryTuple
 
 main' :: String -> StateT (DbStateRec Db) IO ()
 main' f = do
     commands <- loadFile f
-    forM_ commands (\x -> doCommand x >> handleTrivial)
-    go
+    exit <- foldM (\_ x -> do
+      exit <- doCommand x
+      handleTrivial
+      pure exit) False commands
+    if exit then printState >> liftIO (putStrLn "done.") else go
 
   where
     printState = do
       db <- gets db
       liftIO $ putStrLn $
-        "db: " <> show db
+        "db:\n" <> pp db
         -- <>"\nstories:\n" <> indentation <> unlines (map show stories)
 
     handleTrivial = do
@@ -194,7 +215,7 @@ main' f = do
       st1 <- gets stories
       case pickAny (isEmptyStory . snd) (enumerate st1) of
         (Just (i, _), _) -> do
-          doLine (show i) -- todo
+          _ <- doLine (show i) -- todo
           handleTrivial
         _ -> pure ()
 
@@ -208,8 +229,8 @@ main' f = do
         _ -> do
           prompt
           liftIO $ putStr "> " >> hFlush stdout
-          (liftIO getLine) >>= doLine
-          go
+          exit <- (liftIO getLine) >>= doLine
+          if exit then pure () else go
 
     indentation = "  "
 
@@ -223,21 +244,26 @@ main' f = do
 
     doCommand p = do
       s0 <- get
-      step p
+      exit <- step p
       s <- get
       if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
+      pure exit
 
     doLine line = do
       case fullParse P.command line of
-        Left e -> liftIO $ putStrLn $ "error: " <> e
+        Left e -> do
+          liftIO $ putStrLn $ "command parse error: " <> e
+          notDone
         Right p -> do
           s0 <- get
-          step p
+          exit <- step p
           s <- get
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
+          pure exit
 
 {-
 basics
+  new val
   compute if stage blocked
 engine
   datalog
