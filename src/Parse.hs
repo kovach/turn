@@ -5,12 +5,68 @@ import Control.Monad.State
 import Control.Monad.Writer (WriterT, runWriterT, tell)
 import Control.Monad.Except
 import Data.Char
-import Data.Maybe
-import Data.List ( intercalate )
+import Data.Function ((&))
+import Data.List
+import Text.Read (readMaybe)
 
-import Types
-import Join
-import Util
+type Var = String
+type Sym = String
+type Pred = String
+data Literal = LitInt Int | LitSym Sym
+pwrap x = "(" <> x <> ")"
+
+data Tuple = Tuple String [Literal]
+type Arity = Int
+type Schema = Pred -> [Arity]
+data Term = TermVar Var
+  deriving (Eq, Show)
+data Atom = Atom Pred [Term]
+  deriving (Eq)
+instance Show Atom where
+  show (Atom p ts) = "atom@(" <> show p <> " " <> unwords (map show ts) <> ")"
+data Word = WVar Var | WPred Pred | WPush | WPop
+
+split delim s = (takeWhile (/= delim) s, drop 1 $ dropWhile (/= delim) s)
+
+parseLit s =
+  case readMaybe s of
+    Just i -> LitInt i
+    _ -> LitSym s
+
+parseTuple s =
+  case words s of
+  (p : ts) -> Tuple p (map parseLit ts)
+  _ -> error "attempt to parseTuple of empty string"
+
+parseSchema s =
+  words s
+  & map (split '/')
+  & map (\(a,b) -> (a, read b))
+
+
+toSchema :: [(Pred, Arity)] -> Schema
+toSchema m =
+  let
+    agg [] = []
+    agg ((k,v) : xs) =
+      let (matching, rest) = partition ((== k) . fst) xs
+       in (k, v : map snd matching) : agg rest
+
+    m' = agg m in
+  \k -> case flip lookup m' k of
+    Just v -> v
+    Nothing -> error $ "undefined predicate: " <> k
+
+parseDb :: String -> (Schema, [Tuple])
+parseDb s =
+    let (s1, s2) = split '.' s
+        schema = toSchema $ parseSchema s1
+        tuples1 = filter ((> 0) . length) (lines s2)
+        db = map parseTuple tuples1
+    in (schema, db)
+  where
+
+parseTuples = map parseTuple . lines
 
 data Temp
   -- a partially applied atom with `Arity` missing arguments. vars are in reverse order
@@ -186,31 +242,22 @@ printParseResult (Nothing, q) = putStrLn $ unlines (map show q)
 
 chk1 = mapM_ ptest tests
 
-tst q db = do
-    case filter (isNothing . fst) parses of
-      [(_, query)] -> do
-        let
-          pattern = map toPattern query
-          result = joins db' pattern
-        putStrLn $ q <> ": " <> show query
-        mapM_ print result
-        putStrLn ""
-      [] -> putStrLn $ "no parse. errors:\n" <>
-        (unlines $ mapMaybe fst parses)
-      qs -> putStrLn $ "ambiguous parse: " <> show qs
-  where
-    parses = run2 arities q
-    (arities, db') = parseDb db
+--tst q db = do
+--    case filter (isNothing . fst) parses of
+--      [(_, query)] -> do
+--        let
+--          pattern = map toPattern query
+--          result = joins db' pattern
+--        putStrLn $ q <> ": " <> show query
+--        mapM_ print result
+--        putStrLn ""
+--      [] -> putStrLn $ "no parse. errors:\n" <>
+--        (unlines $ mapMaybe fst parses)
+--      qs -> putStrLn $ "ambiguous parse: " <> show qs
+--  where
+--    parses = run2 arities q
+--    (arities, db') = parseDb db
 
-chk q = do
-  db <- readFile "db"
-  tst q db
-
-{-
-# Notes
-
-# Todo
-  repl
-  articles
--}
-
+--chk q = do
+--  db <- readFile "db"
+--  tst q db

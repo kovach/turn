@@ -1,7 +1,6 @@
 module EpisodeParser where
 
 import Prelude hiding (pred)
-import Data.Maybe
 
 import ParserCombinator
 import qualified Types as T
@@ -33,26 +32,20 @@ objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
 stateMarker x = string "|" *> ws *> x <* ws <* string "|"
 --stateMarker x = string "{{" *> ws *> x <* ws <* string "}}"
 
--- All combinations allowed:
--- ~foo -- none
--- ~[T]foo
--- ~foo[It]
--- ~foo { Story }
--- ~foo |stage|
+-- ~foo -- all parts optional
+-- ~[scope]foo[it] |stage| { story }
 momentPattern :: Parser E.MomentPattern
 momentPattern = do
   _ <- char '~'
   sc <- optional (brackets term)
   p <- pred
   it <- optional (brackets term)
-  st <- ws *> optional (stateMarker nat)
-  let st' = fromMaybe 0 st
+  stage <- ws *> optional' 0 (stateMarker nat)
   ts <- many (ws1 *> term)
-  child <- ws *> optional (braces story)
+  story_ <- ws *> optional (braces story)
   -- todo: parse stage
-  pure $ E.MomentPattern sc it st' (T.Pattern p ts) child
+  pure $ E.MomentPattern sc it stage (T.Pattern p ts) story_
 
--- [T]foo X
 -- [T]foo[It] X
 assertion :: Parser E.Assertion
 assertion = (E.AssMoment <$> momentPattern) <|> (E.AssObject <$> objectPattern)

@@ -1,6 +1,6 @@
 +~p { +it 1 }.
 ?~p |0| { ?it Y, +a Y }.
-?~p |1| { ?it Y, +b Y }.
+?~p |1| { ?it Y, +b Y }, +~p.
 ---
 1.
 1.
@@ -9,9 +9,13 @@ assert 2.
 2.
 2.
 assert 3.
-go 4.
+go 5.
 2.
 3.
 3.
 assert 4.
+3.
+assert 5.
+1.
+2.
 exit.

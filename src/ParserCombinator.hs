@@ -6,8 +6,8 @@ import Types
 import Prelude hiding ( sequence )
 import Data.List
 import Data.Char
+import Data.Maybe (fromMaybe)
 import Control.Monad.Except hiding ( sequence )
-
 
 newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
 
@@ -112,6 +112,9 @@ sepBy sep p = ((singleton <$> p) <> many (sep *> p)) <|> none
 
 optional :: Parser a -> Parser (Maybe a)
 optional p = (Just <$> p) <|> pure Nothing
+
+optional' :: a -> Parser a -> Parser a
+optional' a p = fromMaybe a <$> (optional p)
 
 sepByTrailing :: Parser a -> Parser b -> Parser [b]
 sepByTrailing sep p = ((singleton <$> p) <> many (sep *> p) <* optional sep) <|> none

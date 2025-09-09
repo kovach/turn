@@ -263,11 +263,11 @@ main' f = do
 
 {-
 basics
-  new val
   compute if stage blocked
 engine
   datalog
 expressions
+  new val
   sub-story
   predicate values
   choice actor syntax
