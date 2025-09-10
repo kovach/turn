@@ -57,3 +57,15 @@ instance Show Literal where
   show (LitInt i) = show i
   show (LitSym s) = show s
   show (LitScope s) = show s
+
+class PP a where
+  pp :: a -> String
+
+instance PP Pred where
+  pp (Pred p) = p
+instance PP Value where
+  pp (ValInt i) = show i
+  pp (ValSym i) = "'" <> i
+  pp (ValScope i) = "scope@" <> show i
+instance PP BasicTuple where
+  pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs

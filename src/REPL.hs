@@ -185,15 +185,6 @@ loadFile f = do
   modify $ \s -> s { stories = stories' }
   pure commands
 
-class PP a where
-  pp :: a -> String
-
-instance PP Db where
-  pp = unlines . map pp
-instance PP DbEntry where
-  pp DbEntry{timestamp, entryTuple} =
-    show timestamp <> ":" <> show entryTuple
-
 main' :: String -> StateT (DbStateRec Db) IO ()
 main' f = do
     commands <- loadFile f

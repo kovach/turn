@@ -92,3 +92,8 @@ freshMomentId n = do
   modify $ \s -> s { counter = v + 1 }
   pure $ n <> show v
 
+instance PP Db where
+  pp = unlines . map pp
+instance PP DbEntry where
+  pp DbEntry{timestamp, entryTuple} =
+    show timestamp <> ":" <> pp entryTuple
