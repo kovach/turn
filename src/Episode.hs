@@ -39,7 +39,7 @@ pattern ElabAssertObj sc p ts = AssObject (ObjectPattern (Just sc) (Pattern p ts
 pattern ElabAssertMom sc it st p ts = AssMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts) Nothing)
 
 data Actor
-  = User Term (Either [Binding] ObjectPattern) -- todo story
+  = User Term (Either [Binding] [ObjectPattern]) -- todo story
   | QueryObjects ObjectPattern
   | QueryMoments Timestamp MomentPattern
   deriving (Eq, Show)

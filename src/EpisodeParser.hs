@@ -52,7 +52,7 @@ assertion = (E.AssMoment <$> momentPattern) <|> (E.AssObject <$> objectPattern)
 
 actor = user <|> obj <|> mom
   where
-    user = E.User <$> brackets term <*> (parens $ Right <$> objectPattern)
+    user = E.User <$> brackets term <*> (parens $ Right <$> commaSep1 objectPattern)
     obj = E.QueryObjects <$> objectPattern
     mom = E.QueryMoments 0 <$> momentPattern
 

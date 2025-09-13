@@ -110,6 +110,9 @@ string = sequence . map char
 sepBy :: Parser a -> Parser b -> Parser [b]
 sepBy sep p = ((singleton <$> p) <> many (sep *> p)) <|> none
 
+sepBy1 :: Parser a -> Parser b -> Parser [b]
+sepBy1 sep p = (singleton <$> p) <> many (sep *> p)
+
 optional :: Parser a -> Parser (Maybe a)
 optional p = (Just <$> p) <|> pure Nothing
 
@@ -129,6 +132,7 @@ ws = many $ charMatch "whitespace" isws
 ws1 = many1 (charMatch "whitespace" isws)
 
 commaSep = sepBy (char ',' *> ws)
+commaSep1 = sepBy1 (char ',' *> ws)
 commaSep' = sepByTrailing (char ',' *> ws)
 wsSep = sepBy ws1
 

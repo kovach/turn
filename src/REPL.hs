@@ -66,10 +66,10 @@ step (Step n) = do
                  d <- gets db
                  let bs' = flip concatMap bs $ \b -> selectObjects b p d
                  pure $ [StoryRec bs' os]
-               Query (User i (Right p)) -> do
+               Query (User i (Right ps)) -> do
                  d <- gets db
                  --let bs' = bjoins bs (unifyPattern d p)
-                 let bs' = flip concatMap bs $ \b -> selectObjects b p d
+                 let bs' = foldl' (\bs p -> flip concatMap bs $ \b -> selectObjects b p d) bs ps
                  pure [StoryRec bs $ Query (User i (Left bs')) : os]
                Query (User _ (Left _)) -> pure [StoryRec bs (o:os)] -- incorrect
       putStories (pre <> srs <> rest)
@@ -148,9 +148,9 @@ elabStory parent s = concat <$> mapM (elabOperation parent) s
     elabOperation par (Query (QueryMoments ts p)) = do
       (p', ps) <- elabMomentPattern par p
       pure $ [Query (QueryMoments ts (p'))] <> ps
-    elabOperation par (Query (User t (Right p))) = do
-      p' <- elabObjectPattern par p
-      pure $ [Query (User t (Right p'))]
+    elabOperation par (Query (User t (Right ps))) = do
+      ps' <- mapM (elabObjectPattern par) ps
+      pure $ [Query (User t (Right ps'))]
     elabOperation _ x = pure [x]
 
 pairs (a : b : rs) = (a,b) : pairs rs
@@ -253,6 +253,11 @@ main' f = do
           pure exit
 
 {-
+minimal
+  state english,rule-def tuples
+  ?[how] stabilize trace scripts
+  predicate values/expansion
+  ?[how] generate diagrams
 basics
   compute if stage blocked
 engine
