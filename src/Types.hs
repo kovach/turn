@@ -19,6 +19,7 @@ data Value = ValInt Int | ValSym Sym | ValScope Scope
 data Term
   = TermVar Var
   | TermPred Pred
+  | TermQuery [Term]
   | TermLit Literal
   deriving (Show, Eq, Ord)
 data Pattern = Pattern Pred [Term]

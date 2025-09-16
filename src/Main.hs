@@ -14,4 +14,5 @@ import ParserCombinator
 --   chk "(friend X) on Y"
 
 --main = mapM_ print test2
-main = REPL.main
+main = REPL.runTests
+--main = REPL.main1

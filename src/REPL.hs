@@ -13,6 +13,7 @@ import Join
 import ParserCombinator
 import qualified EpisodeParser as P
 import Episode
+import Elab
 
 fileName = "test.log"
 
@@ -110,48 +111,11 @@ pickAny p (x : xs) = let (r, xs') = pickAny p xs in (r, x : xs')
 
 mkStory s = StoryRec [B.empty] s
 
-defaultScope = TermLit $ LitScope []
 object y = AssObject (ObjectPattern (Just (TermLit (LitScope []))) y)
 
-elabVar :: MonadState (DbStateRec Db) m => Maybe Term -> m Term
-elabVar Nothing = freshVar
-elabVar (Just v) = pure v
 
-rootScopeTerm = TermLit (LitScope [])
-
-parseStory :: forall m. MonadState (DbStateRec Db) m => String -> m StoryRec
-parseStory = (StoryRec [B.empty] <$>) . elabStory rootScopeTerm . assertParse P.story
-
-elabStory :: forall m. MonadState (DbStateRec Db) m => Term -> Story -> m Story
-elabStory parent s = concat <$> mapM (elabOperation parent) s
-  where
-    elabObjectPattern par0 (ObjectPattern par p) = do
-      let par' = Just $ fromMaybe par0 par
-      pure $ ObjectPattern par' p
-    elabMomentPattern par0 (MomentPattern par it st p ms) = do
-      let par' = Just $ fromMaybe par0 par
-      itVar <- elabVar it
-      let it' = Just itVar
-      rest <- case ms of
-                Just ms' -> elabStory itVar ms'
-                _ -> pure []
-      pure $ (MomentPattern par' it' st p Nothing, rest)
-    elabOperation par (Posit (AssMoment p)) = do
-      (p', ps) <- elabMomentPattern par p
-      pure $ [Posit (AssMoment p')] <> ps
-    elabOperation par (Posit (AssObject op)) = do
-      op' <- elabObjectPattern par op
-      pure $ [Posit (AssObject op')]
-    elabOperation par (Query (QueryObjects op)) = do
-      op' <- elabObjectPattern par op
-      pure $ [Query (QueryObjects (op'))]
-    elabOperation par (Query (QueryMoments ts p)) = do
-      (p', ps) <- elabMomentPattern par p
-      pure $ [Query (QueryMoments ts (p'))] <> ps
-    elabOperation par (Query (User t (Right ps))) = do
-      ps' <- mapM (elabObjectPattern par) ps
-      pure $ [Query (User t (Right ps'))]
-    elabOperation _ x = pure [x]
+--parseStory :: forall m. MonadState (DbStateRec Db) m => String -> m StoryRec
+--parseStory = (StoryRec [B.empty] <$>) . elabStory rootScopeTerm . assertParse P.story
 
 pairs (a : b : rs) = (a,b) : pairs rs
 pairs [_] = error "requires even number of arguments"
@@ -161,7 +125,11 @@ pairs _ = []
 runTests = forM_ files $ \fn -> do
     readFile fn >>= \f -> evalStateT (main' f) emptyState
   where
-    files = ["tests/1.log", "tests/2.log", "tests/3.log"]
+    files =
+      [ "tests/1.log"
+      , "tests/2.log"
+      , "tests/3.log"
+      , "tests/4.log" ]
 
 main = runTests
 
@@ -181,7 +149,7 @@ emptyState = DbStateRec
 loadFile :: String -> StateT (DbStateRec Db) IO [Command]
 loadFile f = do
   let (stories, commands) = assertParse P.inputFile f
-  stories' <- mapM ((StoryRec [B.empty] <$>) . elabStory rootScopeTerm) stories
+  stories' <- mapM ((StoryRec [B.empty] <$>) . elabStory) stories
   modify $ \s -> s { stories = stories' }
   pure commands
 

@@ -87,6 +87,12 @@ freshVar = do
   modify $ \s -> s { counter = v + 1 }
   pure $ TermVar (show v)
 
+freshVar' :: MonadState (DbStateRec db) m => String -> m Term
+freshVar' s = do
+  v <- gets counter
+  modify $ \s -> s { counter = v + 1 }
+  pure $ TermVar ("_" <> s <> show v)
+
 freshMomentId n = do
   v <- gets counter
   modify $ \s -> s { counter = v + 1 }
