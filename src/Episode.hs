@@ -18,17 +18,11 @@ data Command
 data Pattern = Pattern Pred [Term]
   deriving (Show, Eq, Ord)
 
+data Direction = Up | Down | Immediate
+  deriving (Eq, Show)
 data ObjectPattern = ObjectPattern
   { obj_scope :: Maybe Term
   , obj_pattern :: Pattern }
-  deriving (Eq, Show)
-
-data AssNestPattern = AssNestPattern
-  { call_input :: [Pattern]
-  , call_output :: [Pattern] }
-  deriving (Eq, Show)
-
-data QueryNestPattern = QueryNestPattern Story
   deriving (Eq, Show)
 
 data MomentPattern = MomentPattern
@@ -41,13 +35,21 @@ data MomentPattern = MomentPattern
 pattern ElabObj sc p = ObjectPattern (Just sc) p
 pattern ElabMom sc it st p = MomentPattern (Just sc) (Just it) st p
 
-data Assertion
-  = AssMoment MomentPattern (Maybe AssNestPattern)
-  | AssObject ObjectPattern
+data PositNestPattern = PositNestPattern
+  { call_input :: [Pattern]
+  , call_output :: [Pattern] }
   deriving (Eq, Show)
 
-pattern ElabAssertObj sc p ts = AssObject (ObjectPattern (Just sc) (Pattern p ts))
-pattern ElabAssertMom sc it st p ts = AssMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts)) Nothing
+data QueryNestPattern = QueryNestPattern Story
+  deriving (Eq, Show)
+
+data Position
+  = PositMoment MomentPattern (Maybe PositNestPattern)
+  | PositObject ObjectPattern
+  deriving (Eq, Show)
+
+pattern ElabPosertObj sc p ts = PositObject (ObjectPattern (Just sc) (Pattern p ts))
+pattern ElabPosertMom sc it st p ts = PositMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts)) Nothing
 
 data Actor
   = User Term (Either [Binding] [ObjectPattern]) -- todo story
@@ -60,7 +62,7 @@ data SpecialOp
   deriving (Eq, Show)
 
 data Operation
-  = Posit Assertion
+  = Posit Position
   | Query Actor
   | Special SpecialOp
   deriving (Eq, Show)

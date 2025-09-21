@@ -22,17 +22,17 @@ flattenNesting s = (concat <$>) . mapM (elabOperation s)
       let it' = Just itVar
       let mp' = MomentPattern par' it' st p
       pure (mp', itVar)
-    elabOperation par (Posit (AssMoment p ms)) = do
+    elabOperation par (Posit (PositMoment p ms)) = do
       (p', it) <- elabMomentPattern par p
       case ms of
-        Just (AssNestPattern input output) -> do
-          let input' = map (Posit . AssObject . ObjectPattern (Just it)) input
+        Just (PositNestPattern input output) -> do
+          let input' = map (Posit . PositObject . ObjectPattern (Just it)) input
           let output' = map (Query . QueryObjects . ObjectPattern (Just it)) output
-          pure $ [Posit (AssMoment p' Nothing)] <> input' <> output' -- TODO
-        _ -> pure $ [Posit (AssMoment p' Nothing)]
-    elabOperation par (Posit (AssObject op)) = do
+          pure $ [Posit (PositMoment p' Nothing)] <> input' <> output' -- TODO
+        _ -> pure $ [Posit (PositMoment p' Nothing)]
+    elabOperation par (Posit (PositObject op)) = do
       op' <- elabObjectPattern par op
-      pure $ [Posit (AssObject op')]
+      pure $ [Posit (PositObject op')]
     elabOperation par (Query (QueryObjects op)) = do
       op' <- elabObjectPattern par op
       pure $ [Query (QueryObjects (op'))]
@@ -84,12 +84,12 @@ flattenPredicateVars = (concat <$>) . mapM (elabOperation)
       pure $ (addPar par (ps1 <> ps2 <> ps3), MomentPattern par' it' st p')
 
     toQuery = map $ Query . QueryObjects
-    elabOperation (Posit (AssMoment p Nothing)) = do
+    elabOperation (Posit (PositMoment p Nothing)) = do
       (ps, p') <- elabMomentPattern p
-      pure $ toQuery ps <> [Posit (AssMoment p' Nothing)]
-    elabOperation (Posit (AssObject p)) = do
+      pure $ toQuery ps <> [Posit (PositMoment p' Nothing)]
+    elabOperation (Posit (PositObject p)) = do
       (ps, p') <- elabObjectPattern p
-      pure $ toQuery ps <> [Posit (AssObject p')]
+      pure $ toQuery ps <> [Posit (PositObject p')]
     elabOperation (Query (QueryObjects p)) = do
       (ps, p') <- elabObjectPattern p
       pure $ toQuery ps <> [Query (QueryObjects p')]

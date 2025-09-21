@@ -35,15 +35,15 @@ stateMarker x = string "|" *> ws *> x <* ws <* string "|"
 patterns :: Parser [E.Pattern]
 patterns = commaSep pattern
 
-callPattern :: Parser E.AssNestPattern
+callPattern :: Parser E.PositNestPattern
 callPattern = io <|> i
   where
-    i = patterns >>= \s -> pure $ E.AssNestPattern s []
+    i = patterns >>= \s -> pure $ E.PositNestPattern s []
     io = do
       s1 <- patterns
       _ <- ws <* string "->" <* ws
       s2 <- patterns
-      pure (E.AssNestPattern s1 s2)
+      pure (E.PositNestPattern s1 s2)
 
 -- ~foo -- all parts optional
 -- ~[scope]foo[it] |stage| { story }
@@ -59,11 +59,11 @@ momentPattern = do
   pure $ E.MomentPattern sc it stage (E.Pattern p ts)
 
 -- [T]foo[It] X
-assertion :: Parser E.Assertion
+assertion :: Parser E.Position
 assertion = m <|> o
   where
-    o = (E.AssObject <$> objectPattern)
-    m = (E.AssMoment <$> momentPattern <*> (ws *> optional (braces callPattern)))
+    o = (E.PositObject <$> objectPattern)
+    m = (E.PositMoment <$> momentPattern <*> (ws *> optional (braces callPattern)))
 
 queryNestPattern = E.QueryNestPattern <$> braces story
 

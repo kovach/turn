@@ -43,13 +43,13 @@ step (Step n) = do
     (pre, StoryRec _ [] : rest) -> putStories (pre <> rest) >> notDone
     (pre, StoryRec bs (o : os) : rest) -> do
       srs <- case o of
-               Posit (AssObject (ElabObj sc p)) -> do
+               Posit (PositObject (ElabObj sc p)) -> do
                  forM_ bs $ \b ->
                    case subTerm b sc of
                      ValScope x -> insert x (substitute b p)
                      e -> error $ show e
                  pure [StoryRec bs os]
-               Posit (AssMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p) Nothing) -> do
+               Posit (PositMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p) Nothing) -> do
                  bs' <- mapM (\b ->
                    let ValScope parVal = subTerm b par
                    in do
@@ -112,7 +112,7 @@ pickAny p (x : xs) = let (r, xs') = pickAny p xs in (r, x : xs')
 
 mkStory s = StoryRec [B.empty] s
 
-object y = AssObject (ObjectPattern (Just (TermLit (LitScope []))) y)
+object y = PositObject (ObjectPattern (Just (TermLit (LitScope []))) y)
 
 pairs (a : b : rs) = (a,b) : pairs rs
 pairs [_] = error "requires even number of arguments"
