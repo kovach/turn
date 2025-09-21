@@ -32,6 +32,15 @@ objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
 stateMarker x = string "|" *> ws *> x <* ws <* string "|"
 --stateMarker x = string "{{" *> ws *> x <* ws <* string "}}"
 
+callPattern :: Parser E.CallPattern
+callPattern = i <|> io
+  where
+    i = story >>= \s -> pure $ E.CallPattern s []
+    io = do
+      s1 <- story <* string "->"
+      s2 <- ws *> story
+      pure (E.CallPattern s1 s2)
+
 -- ~foo -- all parts optional
 -- ~[scope]foo[it] |stage| { story }
 momentPattern :: Parser E.MomentPattern
@@ -42,9 +51,9 @@ momentPattern = do
   it <- optional (brackets term)
   stage <- ws *> optional' 0 (stateMarker nat)
   ts <- many (ws1 *> term)
-  story_ <- ws *> optional (braces story)
+  call <- ws *> optional (braces callPattern)
   -- todo: parse stage
-  pure $ E.MomentPattern sc it stage (T.Pattern p ts) story_
+  pure $ E.MomentPattern sc it stage (T.Pattern p ts) call
 
 -- [T]foo[It] X
 assertion :: Parser E.Assertion

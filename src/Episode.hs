@@ -16,7 +16,13 @@ data Command
   deriving Show
 
 data ObjectPattern = ObjectPattern
-  { obj_scope :: Maybe Term, obj_pattern :: Pattern }
+  { obj_scope :: Maybe Term
+  , obj_pattern :: Pattern }
+  deriving (Eq, Show)
+
+data CallPattern = CallPattern
+  { call_input :: Story
+  , call_output :: Story }
   deriving (Eq, Show)
 
 data MomentPattern = MomentPattern
@@ -24,7 +30,7 @@ data MomentPattern = MomentPattern
   , mom_id :: Maybe Term
   , mom_stage :: Stage
   , mom_pattern :: Pattern
-  , mom_child :: Maybe Story }
+  , mom_child :: Maybe CallPattern }
   deriving (Eq, Show)
 
 pattern ElabObj sc p = ObjectPattern (Just sc) p
@@ -44,9 +50,14 @@ data Actor
   | QueryMoments Timestamp MomentPattern
   deriving (Eq, Show)
 
+data SpecialOp
+  = Await Term
+  deriving (Eq, Show)
+
 data Operation
   = Posit Assertion
   | Query Actor
+  | Special SpecialOp
   deriving (Eq, Show)
 
 type Story = [Operation]

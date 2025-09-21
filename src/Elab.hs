@@ -20,13 +20,16 @@ flattenNesting s = (concat <$>) . mapM (elabOperation s)
       let par' = Just $ fromMaybe scope par
       itVar <- elabVar it
       let it' = Just itVar
-      rest <- case ms of
-                Just ms' -> flattenNesting itVar ms'
-                _ -> pure []
-      pure $ (MomentPattern par' it' st p Nothing, rest)
+      let mp' = MomentPattern par' it' st p Nothing
+      case ms of
+        Just (CallPattern input output) -> do
+          input' <- flattenNesting itVar input
+          output' <- flattenNesting itVar output
+          pure (mp', input', output')
+        _ -> pure (mp', [], [])
     elabOperation par (Posit (AssMoment p)) = do
-      (p', ps) <- elabMomentPattern par p
-      pure $ [Posit (AssMoment p')] <> ps
+      (p', is, os) <- elabMomentPattern par p
+      pure $ [Posit (AssMoment p')] <> is <> os -- TODO
     elabOperation par (Posit (AssObject op)) = do
       op' <- elabObjectPattern par op
       pure $ [Posit (AssObject op')]
@@ -34,8 +37,11 @@ flattenNesting s = (concat <$>) . mapM (elabOperation s)
       op' <- elabObjectPattern par op
       pure $ [Query (QueryObjects (op'))]
     elabOperation par (Query (QueryMoments ts p)) = do
-      (p', ps) <- elabMomentPattern par p
-      pure $ [Query (QueryMoments ts (p'))] <> ps
+      (p', is, os) <- elabMomentPattern par p
+      case os of
+        [] -> pure ()
+        _ -> error "invalid query pattern"
+      pure $ [Query (QueryMoments ts (p'))] <> is
     elabOperation par (Query (User t (Right ps))) = do
       ps' <- mapM (elabObjectPattern par) ps
       pure $ [Query (User t (Right ps'))]
