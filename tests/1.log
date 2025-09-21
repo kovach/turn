@@ -1,4 +1,4 @@
-+foo 0, +~p { +foo 1, ?foo X }, ?foo Y, +bar X Y.
++foo 0, +~p { foo 1 -> foo X }, ?foo Y, +bar X Y.
 ---
 1.
 1.

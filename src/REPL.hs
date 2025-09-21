@@ -4,7 +4,6 @@ module REPL where
 import Control.Monad
 import Control.Monad.State
 import System.IO
-import Data.Maybe
 import System.Environment
 
 import Types
@@ -15,6 +14,7 @@ import qualified EpisodeParser as P
 import Episode
 import Elab
 
+fileName :: String
 fileName = "test.log"
 
 emptyDbRec :: DbStateRec Db
@@ -34,6 +34,7 @@ notDone = pure False
 done :: Monad m => m Bool
 done = pure True
 
+-- todo: remove refs to Nothing using pattern?
 step :: MonadState (DbStateRec Db) m => Command -> m Bool
 step (Step n) = do
   stories <- gets stories
@@ -48,7 +49,7 @@ step (Step n) = do
                      ValScope x -> insert x (substitute b p)
                      e -> error $ show e
                  pure [StoryRec bs os]
-               Posit (AssMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p)) -> do
+               Posit (AssMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p) Nothing) -> do
                  bs' <- mapM (\b ->
                    let ValScope parVal = subTerm b par
                    in do
@@ -57,11 +58,11 @@ step (Step n) = do
                      pure $ B.extend b itVar (ValScope name)) bs
                  pure [StoryRec bs' {- !block on next state : -}os]
                Posit e -> error $ "bad posit: " <> show e
-               Query (QueryMoments ts p) -> do
+               Query (QueryMoments ts p Nothing) -> do
                  current <- gets counter
                  d <- gets db
                  let bs' = flip concatMap bs $ \b -> selectMoments b ts p d
-                 pure [ StoryRec bs (Query (QueryMoments current p) : os)
+                 pure [ StoryRec bs (Query (QueryMoments current p Nothing) : os)
                    , StoryRec bs' os]
                Query (QueryObjects p) -> do
                  d <- gets db
@@ -113,15 +114,10 @@ mkStory s = StoryRec [B.empty] s
 
 object y = AssObject (ObjectPattern (Just (TermLit (LitScope []))) y)
 
-
---parseStory :: forall m. MonadState (DbStateRec Db) m => String -> m StoryRec
---parseStory = (StoryRec [B.empty] <$>) . elabStory rootScopeTerm . assertParse P.story
-
 pairs (a : b : rs) = (a,b) : pairs rs
 pairs [_] = error "requires even number of arguments"
 pairs _ = []
 
--- todo load script
 runTests = forM_ files $ \fn -> do
     readFile fn >>= \f -> evalStateT (main' f) emptyState
   where
@@ -146,9 +142,15 @@ emptyState = DbStateRec
     , db= []
     , stories= [] }
 
+notComment s =
+  case dropWhile (== ' ') s of
+    '#' : _ -> False
+    _ -> True
+
 loadFile :: String -> StateT (DbStateRec Db) IO [Command]
 loadFile f = do
-  let (stories, commands) = assertParse P.inputFile f
+  let withoutComment = unlines . filter notComment . lines $ f
+  let (stories, commands) = assertParse P.inputFile withoutComment
   stories' <- mapM ((StoryRec [B.empty] <$>) . elabStory) stories
   modify $ \s -> s { stories = stories' }
   pure commands
@@ -161,7 +163,6 @@ main' f = do
       handleTrivial
       pure exit) False commands
     if exit then printState >> liftIO (putStrLn "done.") else go
-
   where
     printState = do
       db <- gets db
@@ -219,20 +220,3 @@ main' f = do
           s <- get
           if (s0 == s) then (liftIO $ putStrLn "no change!") else pure ()
           pure exit
-
-{-
-minimal
-  state english,rule-def tuples
-  ?[how] stabilize trace scripts
-  predicate values/expansion
-  ?[how] generate diagrams
-basics
-  compute if stage blocked
-engine
-  datalog
-expressions
-  new val
-  sub-story
-  predicate values
-  choice actor syntax
--}

@@ -4,6 +4,7 @@ import Prelude hiding (Word, lex)
 import REPL
 import EpisodeParser
 import ParserCombinator
+import E
 
 -- main = do
 --   putStrLn "example parses:"

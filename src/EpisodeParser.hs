@@ -19,8 +19,8 @@ term = v <|> p <|> n <|> sym
     sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
 
 -- pred X Y
-pattern :: Parser T.Pattern
-pattern = T.Pattern <$> pred <*> (many (ws1 *> term))
+pattern :: Parser E.Pattern
+pattern = E.Pattern <$> pred <*> (many (ws1 *> term))
 
 -- foo
 -- [S]foo
@@ -32,14 +32,18 @@ objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
 stateMarker x = string "|" *> ws *> x <* ws <* string "|"
 --stateMarker x = string "{{" *> ws *> x <* ws <* string "}}"
 
-callPattern :: Parser E.CallPattern
-callPattern = i <|> io
+patterns :: Parser [E.Pattern]
+patterns = commaSep pattern
+
+callPattern :: Parser E.AssNestPattern
+callPattern = io <|> i
   where
-    i = story >>= \s -> pure $ E.CallPattern s []
+    i = patterns >>= \s -> pure $ E.AssNestPattern s []
     io = do
-      s1 <- story <* string "->"
-      s2 <- ws *> story
-      pure (E.CallPattern s1 s2)
+      s1 <- patterns
+      _ <- ws <* string "->" <* ws
+      s2 <- patterns
+      pure (E.AssNestPattern s1 s2)
 
 -- ~foo -- all parts optional
 -- ~[scope]foo[it] |stage| { story }
@@ -51,20 +55,25 @@ momentPattern = do
   it <- optional (brackets term)
   stage <- ws *> optional' 0 (stateMarker nat)
   ts <- many (ws1 *> term)
-  call <- ws *> optional (braces callPattern)
   -- todo: parse stage
-  pure $ E.MomentPattern sc it stage (T.Pattern p ts) call
+  pure $ E.MomentPattern sc it stage (E.Pattern p ts)
 
 -- [T]foo[It] X
 assertion :: Parser E.Assertion
-assertion = (E.AssMoment <$> momentPattern) <|> (E.AssObject <$> objectPattern)
+assertion = m <|> o
+  where
+    o = (E.AssObject <$> objectPattern)
+    m = (E.AssMoment <$> momentPattern <*> (ws *> optional (braces callPattern)))
+
+queryNestPattern = E.QueryNestPattern <$> braces story
 
 actor = user <|> obj <|> mom
   where
     user = E.User <$> brackets term <*> (parens $ Right <$> commaSep1 objectPattern)
     obj = E.QueryObjects <$> objectPattern
-    mom = E.QueryMoments 0 <$> momentPattern
+    mom = E.QueryMoments 0 <$> momentPattern <*> (ws *> optional queryNestPattern)
 
+operation :: Parser E.Operation
 operation = (E.Posit <$> posit) <|> (E.Query <$> query)
   where
     posit = char '+' *> assertion

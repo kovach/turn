@@ -15,39 +15,44 @@ data Command
   | Exit
   deriving Show
 
+data Pattern = Pattern Pred [Term]
+  deriving (Show, Eq, Ord)
+
 data ObjectPattern = ObjectPattern
   { obj_scope :: Maybe Term
   , obj_pattern :: Pattern }
   deriving (Eq, Show)
 
-data CallPattern = CallPattern
-  { call_input :: Story
-  , call_output :: Story }
+data AssNestPattern = AssNestPattern
+  { call_input :: [Pattern]
+  , call_output :: [Pattern] }
+  deriving (Eq, Show)
+
+data QueryNestPattern = QueryNestPattern Story
   deriving (Eq, Show)
 
 data MomentPattern = MomentPattern
   { mom_scope :: Maybe Term
   , mom_id :: Maybe Term
   , mom_stage :: Stage
-  , mom_pattern :: Pattern
-  , mom_child :: Maybe CallPattern }
+  , mom_pattern :: Pattern }
   deriving (Eq, Show)
 
 pattern ElabObj sc p = ObjectPattern (Just sc) p
-pattern ElabMom sc it st p = MomentPattern (Just sc) (Just it) st p Nothing
+pattern ElabMom sc it st p = MomentPattern (Just sc) (Just it) st p
 
 data Assertion
-  = AssMoment MomentPattern
+  = AssMoment MomentPattern (Maybe AssNestPattern)
   | AssObject ObjectPattern
   deriving (Eq, Show)
 
 pattern ElabAssertObj sc p ts = AssObject (ObjectPattern (Just sc) (Pattern p ts))
-pattern ElabAssertMom sc it st p ts = AssMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts) Nothing)
+pattern ElabAssertMom sc it st p ts = AssMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts)) Nothing
 
 data Actor
   = User Term (Either [Binding] [ObjectPattern]) -- todo story
   | QueryObjects ObjectPattern
-  | QueryMoments Timestamp MomentPattern
+  | QueryMoments Timestamp MomentPattern (Maybe QueryNestPattern)
   deriving (Eq, Show)
 
 data SpecialOp

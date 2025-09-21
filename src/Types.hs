@@ -22,8 +22,6 @@ data Term
   | TermQuery [Term]
   | TermLit Literal
   deriving (Show, Eq, Ord)
-data Pattern = Pattern Pred [Term]
-  deriving (Show, Eq, Ord)
 
 valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitSym i) = ValSym i
