@@ -1,7 +1,18 @@
 # section: basic mechanics
-#
+
 # schema: location
 location : _ / land{last}.
+
+# mechanic: damage assignment
+[
+  ~damage { amount, target } # target: true of all entities that could receive damage
+]
+
+~damage {
+  amount %1, # choose 1 at a time
+  ?(target T),
+  T +damage 1
+}.
 
 # mechanic: ravage
 ~ravage-phase {
@@ -12,6 +23,9 @@ location : _ / land{last}.
 }.
 
 [
+  damage : _ / number{+}.
+  damage I < hp I --- alive I.
+
   damage : invader / number{+}.
   city I --- I damage 3.
   town I --- I damage 2.
@@ -87,9 +101,9 @@ location : _ / land{last}.
 ~forget[F] {
   ?[you][1](you player/power P),
   +[F]it P,
-  PowerDeck deck/type (P type),
+  PowerDeck deck/type (P card/type),
   PowerDeck deck/discard Discard,
-  +move { it P, to Discard } # aka: ((deck/type _ (P type)) deck/discard)
+  +move { it P, to Discard } # aka: ((_ deck/type (P type)) deck/discard)
 }.
 
 
@@ -109,7 +123,7 @@ location : _ / land{last}.
 [
   it card/valid-source S,
   it card/valid-target T,
-  range S T < range
+  range S T < resolve-power.range
   ---
   it card/targetable S T
 ]
@@ -212,9 +226,6 @@ coastal T, sky-stretches-active P, target-power.you P --- target-power.range 3
   # ?[ it owner ][<= 2]( located T -> target, town T ),
   # +push { it T }
 }.
-
-[ damage : _ / number{+}.
-  damage I < hp I --- alive I ]
 
 # name: instruments of their own ruin
 # (threshold version) if Invaders Ravage in target land, they Damage Invaders in adjacent lands instead of Dahan and the land.
@@ -329,13 +340,24 @@ range Power -> [0, I amount].
 }.
 ~activate { card/name C 'harbingers_of_the_lightning,
   if (
-    ~push { to L }, (town|city) location L
+    <push { to L }, (town|city) location L
   ),
   +fear
 }.
 
 
 # section: spirit rules
+
+# spirit: bodan
+# name: to dream a thousand deaths
+# Your Powers never cause Damage, nor can they Destroy anything other than your own Presence.
+# When they would Destroy (or deal enough Damage to Destroy) Exp/Town/City, instead generate 0/2/5 Fear.
+# The power pushes all Exp/Town/City it would Destroy.
+#   A single power cannot Destroy a given Invader more than once.
+~activate { you spirit/name 'bodan
+  <damage[D] { amount A, @cancel },
+  +false-damage { +amount A, +target D.target }
+}
 
 # spirit: many minds
 # name: a joining of swarms and flocks
@@ -367,13 +389,15 @@ range Power -> [0, I amount].
 # spirit: thunderspeaker
 # ally of the dahan
 # your Presence may move with Dahan.
-~move E { it dahan, to L },
-?[0,1](you spirit/presence P, P location (it location)),
-+move { it P, to L }.
+~move E { it D, D dahan, to L },
+{ ?it,
+  ?[0,1](you spirit/presence it, it location (D location)),
+  +move { to L }
+}.
 
 # event: heavy farming
 # During the next normal Ravage, each Town does +1 Damage.
-~activate-event { +heavy-farming-token }.
-[ heavy-farming-token, ravage-phase[Ev], town T --- [Ev]damage T 1 ].
-[ heavy-farming-token, town T --- T ravage-phase.damage 1 ].
->ravage-phase, @delete heavy-farming-token.
+~activate-event { +heavy-farming-token X }.
+[ heavy-farming-token _, ravage-phase[Ev], town T --- [Ev]damage T 1 ].
+[ heavy-farming-token location in-play, town T --- T ravage-phase.damage 1 ].
+>ravage-phase, heavy-farming-token location in-play, +heavy-farming-token location out-of-play.

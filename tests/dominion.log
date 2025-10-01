@@ -1,15 +1,22 @@
+# mechanics
+
+# mechanic: play-action
 # To play an Action card, the player takes an Action card from their hand and lays it face-up in their play area.
 # They ... follow the instructions written on that card from top to bottom.
 ~play-action { # it
   +move { to (you play-area) },
-  +activate-card
+  +activate
 }.
 
-# ARTISAN
+# mechanic: trash
+# Put the card into the Trash pile.
+~trash { +move { to trash-pile } }.
+
+# artisan
 # gain a card to your hand costing up to 5.
 #   put a card from your hand onto your deck.
 +card/name C 'artisan, +card/cost C 6, +action C.
-~activate-card { ?card/name it 'artisan,
+~activate { ?card/name it 'artisan,
   ( ?[you](available-card C, card/cost C <= 5),
     +gain { to (you hand), it C } ),
   ( ?[you](located C -> (you hand)),
@@ -18,10 +25,10 @@
 
 # etc: each card will have a line like this one:
 #   +card/name C 'artisan, +card/cost C 6, +action C.
-# BANDIT
+# bandit
 # Gain a gold. each other player reveals the top 2 cards of their deck,
 #   trashes a revealed Treasure other than Copper, and discards the rest.
-~activate-card { ?card/name it 'bandit,
+~activate { ?card/name it 'bandit,
   ( card/pile 'gold P, pile/top P C, +gain { it C } ),
   +attack { from you -> target P },
   +reveal { from (you deck) -> it Card1 },
@@ -36,11 +43,25 @@
 
 ~attack { from P, player P', P != P', +target P }.
 
-# MOAT
+
+# name: laboratory
+# +2 Cards, +1 Action.
+~play-card { ?card/name C 'laboratory,
+  +gain-card, +gain-card, +gain-action
+}.
+
+# name: mining village
+# +1 Card, +2 Actions. You may trash this for +2 Coin.
+~activate { it card/name 'mining_village,
+  +card, +[2]action,
+  ?(), +trash, +[2]coin.
+}
+
+# name: moat
 # +2 Cards
 # ---
 # When another player plays an Attack card, you may first reveal this from your hand, to be unaffected by it.
-~activate-card { ?card/name it 'moat, @2, +gain-card }.
+~activate { ?card/name it 'moat, +[2]gain-card }.
 ~play-action { card/name Moat 'moat, Moat location (You player/hand), # you hold Moat
   # they play an attack
   you Them, attack it, Them != You,
@@ -48,10 +69,29 @@
   ?(), +reveal { it Moat }, +protection { from it, recipient You }
 }.
 
+# name: throne room
+# you may play an Action card from your hand twice
+~activate {
+  ?(action C, C location (you hand)),
+  +[2]play-action {it C}
+}.
 
-# LABORATORY
-# +2 Cards, +1 Action.
-~play-card { ?card/name C 'laboratory,
-  +gain-card, +gain-card, +gain-action
+# advanced mechanics
+# lose track
+[ ~activate { last-location : card / location{last} } ]
+~activate {
+  >move { it C, to Dest },
+  +C activate.last-location Dest
+}
+# note: this asserts `last-location` to the nearest enclosing `activate`.
+# e.g.: throne room invokes `play-action`. this invokes `move`, setting last-location.
+# if the card then moves itself (mining village) its move asserts last-location at a nested `activate`,
+#   so it isn't visible at throne room.
+# the second `play-action` will fail to move it (but will still activate it)
+
+~activate {
+  <move[M] { it location L },
+  (it last-location) != L,
+  @cancel M
 }.
 

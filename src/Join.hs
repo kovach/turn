@@ -2,6 +2,7 @@
 module Join where
 
 import Control.Monad.State
+import Control.Monad
 import Data.Maybe
 import Data.List ( find )
 

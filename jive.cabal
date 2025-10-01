@@ -62,21 +62,21 @@ executable jive
 
     -- Modules included in this executable, other than Main.
     other-modules: Types, ParserCombinator, Episode, EpisodeParser, Join, Binding, Elab, REPL
-      , E
+      , Parse
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
 
     -- Other library packages from which modules are imported.
     build-depends:    base ^>=4.21.0.0,
-                      mtl ==2.2.2,
-                      wai,
-                      warp,
-                      websockets,
-                      wai-websockets,
+                      mtl,
                       text,
                       stm,
-                      containers
+                      containers,
+                      split,
+                      diagrams,
+                      diagrams-lib,
+                      diagrams-pgf
 
     -- Directories containing source files.
     hs-source-dirs:   src
