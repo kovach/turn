@@ -2,10 +2,11 @@ module Main where
 
 import Prelude hiding (Word, lex)
 import REPL
-import EpisodeParser
 import ParserCombinator
 import E
 import Parse as P
+import TurnParser
+import qualified TurnMain as TM
 
 --b1 = square 20 # lwG 0.05
 
@@ -21,4 +22,5 @@ main :: IO ()
 --main = mapM_ print test2
 --main = REPL.main1
 --main = REPL.runTests
-main = P.main
+--main = P.testFromFile
+main = TM.main1

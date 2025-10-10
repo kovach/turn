@@ -19,8 +19,8 @@ term = v <|> p <|> n <|> sym
     sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
 
 -- pred X Y
-pattern :: Parser E.Pattern
-pattern = E.Pattern <$> pred <*> (many (ws1 *> term))
+pattern :: Parser T.Pattern
+pattern = T.Pattern <$> pred <*> (many (ws1 *> term))
 
 -- foo
 -- [S]foo
@@ -32,7 +32,7 @@ objectPattern = E.ObjectPattern <$> (optional thing) <*> pattern
 stateMarker x = string "|" *> ws *> x <* ws <* string "|"
 --stateMarker x = string "{{" *> ws *> x <* ws <* string "}}"
 
-patterns :: Parser [E.Pattern]
+patterns :: Parser [T.Pattern]
 patterns = commaSep pattern
 
 callPattern :: Parser E.PositNestPattern
@@ -56,7 +56,7 @@ momentPattern = do
   stage <- ws *> optional' 0 (stateMarker nat)
   ts <- many (ws1 *> term)
   -- todo: parse stage
-  pure $ E.MomentPattern sc it stage (E.Pattern p ts)
+  pure $ E.MomentPattern sc it stage (T.Pattern p ts)
 
 -- [T]foo[It] X
 assertion :: Parser E.Position

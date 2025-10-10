@@ -6,7 +6,7 @@ import Data.String
 
 type Error = String
 type Var = String
-newtype Pred = Pred String
+data Pred = Pred String | ExtPred String
   deriving (Eq, Ord, Show)
 type Sym = String
 type Id = String
@@ -18,19 +18,25 @@ data Value = ValInt Int | ValSym Sym | ValScope Scope
   deriving (Show, Eq, Ord)
 data Term
   = TermVar Var
-  | TermPred Pred
-  | TermQuery [Term]
   | TermLit Literal
+  | TermPred Pred
+  | TermPosPred Pred
+  | TermQuery [Term]
+  | TermFn Sym [Term]
   deriving (Show, Eq, Ord)
 
 valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitSym i) = ValSym i
 valueOfLit (LitScope i) = ValScope i
 
-data EpisodeState = Pre | Active | Post | Done
-  deriving (Eq, Ord)
+data Phase = Pre | Active | Done
+  deriving (Eq, Show, Ord)
+
 data BasicTuple = BasicTuple Pred [Value]
   deriving (Eq, Ord)
+
+data Pattern = Pattern Pred [Term]
+  deriving (Show, Eq, Ord)
 
 type Timestamp = Int
 instance Num Literal where

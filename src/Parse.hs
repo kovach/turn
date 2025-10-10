@@ -106,9 +106,12 @@ fixVars :: [Var] -> [Var]
 fixVars x = fix x'
   where
     x' = reverse x
+
+    -- this is not obviously correct (or is it incorrect?)
     fix [] = []
     fix ("_" : vs) = rotate (fix vs)
     fix (v : vs) = v : fix vs
+
     rotate [] = []
     rotate z = last z : init z
 
@@ -187,6 +190,7 @@ wrap f x = do
   pure $ if x == x' then Nothing else Just x'
 
 type ParseResult = (Maybe String, [Atom])
+
 run1 :: Schema -> [Word] -> [ParseResult]
 run1 s ws = map (check . fst) $ flip runStateT 0 $ runWriterT $ runExceptT $ do
     out <- iter (wrap step) ([], map (load s) ws)
@@ -256,10 +260,6 @@ conf1 = "on on cat cat"  -- a cat is on something that is on a cat
 conf1' = "on cat on cat" -- a cat is on something that is on a cat
 conf2 = "X Y on" -- Y is on X
 
-testFromFile = do
-  f <- readFile "catparse"
-  mapM_ ptest $ filter ((> 0) . length) $ lines f
-
 tests =
   []
   -- [eg1, eg1', eg2, eg3, eg5, eg6, eg6', eg7, bad1, bad2, conf1, conf1', conf2]
@@ -275,8 +275,9 @@ printParseResult (Nothing, q) = putStrLn $ unlines (map show q)
 
 chk1 = mapM_ ptest tests
 
-main :: IO ()
-main = testFromFile
+testFromFile = do
+  f <- readFile "catparse"
+  mapM_ ptest $ filter ((> 0) . length) $ lines f
 
 --tst q db = do
 --    case filter (isNothing . fst) parses of

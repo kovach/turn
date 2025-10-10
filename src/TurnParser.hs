@@ -1,0 +1,99 @@
+module TurnParser where
+
+import Prelude hiding (pred)
+import Data.Maybe
+
+import ParserCombinator
+import qualified Types as T
+import qualified Core as C
+import qualified Turn as E
+
+pred :: Parser T.Pred
+pred = (T.Pred <$> predicate) <|> (char '@' *> (T.ExtPred <$> predicate))
+
+-- X | pred
+term :: Parser T.Term
+term = v <|> p <|> pp <|> n <|> sym <|> tq
+  where
+    v = (T.TermVar <$> variable)
+    p = (T.TermPred <$> pred)
+    pp = (T.TermPosPred <$> (char '+' *>pred))
+    tq = parens $ T.TermQuery <$> query
+    n = (T.TermLit . T.LitInt <$> nat)
+    sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
+
+-- pred X Y
+pattern :: Parser T.Pattern
+pattern = T.Pattern <$> pred <*> (many (ws1 *> term))
+
+patterns :: Parser [T.Pattern]
+patterns = commaSep pattern
+
+query :: Parser E.Query
+query = sepBy ws1 term
+
+query1 :: Parser E.Query
+query1 = sepBy1 ws1 term
+
+ioExpr :: Parser E.IOExpr
+ioExpr = do
+    left <- commaSep query
+    right <- fromMaybe [] <$> (optional $ (ws <* string "->" <* ws) *> commaSep1 query)
+    pure $ E.IOExpr left right
+
+phase :: Parser T.Phase
+phase = (char '<' *> pure T.Pre) <|>
+        (char '~' *> pure T.Active) <|>
+        (char '>' *> pure T.Done)
+
+-- ~foo -- all parts optional
+-- ~[scope]foo[it] |stage| { story }
+momentPattern :: Parser E.TScopedPattern
+momentPattern = do
+  mmark <- optional phase
+  let mark = fromMaybe T.Done mmark
+  sc <- optional (brackets term)
+  p <- pred
+  it <- optional (brackets term)
+  ts <- many (ws1 *> term)
+  pure $ E.TScopedPattern sc it mark (T.Pattern p ts)
+
+-- [T]foo[It] X
+s :: Parser E.S
+s =  posit <|> single <|> choose <|> sub <|> stop <|> (E.Query <$> query1)
+  where
+    single = E.SingleQuery <$> momentPattern <*> (ws *> optional (braces story))
+    posit = E.Posit <$> (char '+' *> momentPattern) <*> (ws *> optional (braces ioExpr))
+    choose = char '?' *> (E.Choose'' <$> (fromMaybe (T.TermLit (T.LitScope [])) <$>
+                             optional (brackets term))
+                          <*> parens story)
+    sub = E.Sub <$> parens story
+    stop = E.Stop <$> (string "@stop" *> ws *> optional term)
+
+story = commaSep' s
+story1 = commaSep1' s
+
+sad :: Parser String
+sad = brackets $ many $ charMatch "sad-def-char" (/= ']')
+
+program :: Parser [E.Definition]
+program = many (ws *> (a <|> b) <* ws <* char '.')
+  where
+    a = E.StoryDef <$> story1
+    b = E.SADDef <$> sad
+
+command :: Parser C.Command
+command = step <|> choose <|> assert <|> advance <|> exit
+  where
+    step = (C.Step <$> nat)
+    choose = ((string "c") *> (C.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
+    assert = string "assert" *> ws1 *> (C.Assert <$> nat)
+    advance = string "go" *> ws1 *> (C.Advance <$> nat)
+    exit = string "exit" *> pure C.Exit
+
+inputFile :: Parser ([E.Definition], [C.Command])
+inputFile = do
+  p <- program
+  _ <- ws *> string "---" <* ws
+  c <- sepByTrailing (char '.' <* ws) command
+  pure (p, c)

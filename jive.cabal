@@ -51,7 +51,7 @@ extra-doc-files:    CHANGELOG.md
 -- extra-source-files:
 
 common warnings
-    ghc-options: -Wall
+    ghc-options: -Wall -Wno-unused-imports
 
 executable jive
     -- Import common warning flags.
@@ -62,7 +62,7 @@ executable jive
 
     -- Modules included in this executable, other than Main.
     other-modules: Types, ParserCombinator, Episode, EpisodeParser, Join, Binding, Elab, REPL
-      , Parse
+      , Parse, RelVar, Core, Turn, TurnParser, TurnMain
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:

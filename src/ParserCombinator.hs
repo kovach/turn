@@ -15,7 +15,8 @@ fullParse :: Show a => Parser a -> String -> Either String a
 fullParse x s =
   case unParser x s of
     Right (v,"") -> Right v
-    Right (v,remaining) -> Left $ "incomplete parse:\n" <> show v <> "\nremaining: " <> remaining
+    Right (v,remaining) -> Left $ "incomplete parse:\n" <>
+      show v <> "\n\nremaining:\n" <> show (take 200 remaining)
     Left e -> Left e
 
 assertParse x s =
@@ -70,9 +71,10 @@ many1 :: Parser a -> Parser [a]
 many1 p = (singleton <$> p) <> many p
 
 charMatch :: String -> (Char -> Bool) -> Parser Char
-charMatch s f = Parser (charMatch' s f)
-charMatch' _ f (x : xs) | f x = pure (x, xs)
-charMatch' err _ _ = throwError $ "[expected: '" <> err <> "']"
+charMatch s f = Parser charMatch'
+  where
+    charMatch' (x : xs) | f x = pure (x, xs)
+    charMatch' _ = throwError $ "[expected: '" <> s <> "']"
 
 char :: Char -> Parser Char
 char c = charMatch [c] (== c)
@@ -134,9 +136,11 @@ ws1 = many1 (charMatch "whitespace" isws)
 commaSep = sepBy (char ',' *> ws)
 commaSep1 = sepBy1 (char ',' *> ws)
 commaSep' = sepByTrailing (char ',' *> ws)
+commaSep1' x = let sep = (char ',' *> ws) in (sepBy1 sep x <* optional sep)
 wsSep = sepBy ws1
 
 brackets x = char '[' *> ws *> x <* ws <* char ']'
+bbrackets x = string "[[" *> ws *> x <* ws <* string "]]"
 braces x = char '{' *> ws *> x <* ws <* char '}'
 parens x = char '(' *> ws *> x <* ws <* char ')'
 pipes x = char '|' *> ws *> x <* ws <* char '|'

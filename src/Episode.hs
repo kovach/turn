@@ -15,11 +15,9 @@ data Command
   | Exit
   deriving Show
 
-data Pattern = Pattern Pred [Term]
-  deriving (Show, Eq, Ord)
-
 data Direction = Up | Down | Immediate
   deriving (Eq, Show)
+
 data ObjectPattern = ObjectPattern
   { obj_scope :: Maybe Term
   , obj_pattern :: Pattern }
@@ -48,8 +46,8 @@ data Position
   | PositObject ObjectPattern
   deriving (Eq, Show)
 
-pattern ElabPosertObj sc p ts = PositObject (ObjectPattern (Just sc) (Pattern p ts))
 pattern ElabPosertMom sc it st p ts = PositMoment (MomentPattern (Just sc) (Just it) st (Pattern p ts)) Nothing
+pattern ElabPosertObj sc p ts = PositObject (ObjectPattern (Just sc) (Pattern p ts))
 
 data Actor
   = User Term (Either [Binding] [ObjectPattern]) -- todo story
@@ -64,7 +62,7 @@ data SpecialOp
 data Operation
   = Posit Position
   | Query Actor
-  | Special SpecialOp
+  -- | Special SpecialOp
   deriving (Eq, Show)
 
 type Story = [Operation]

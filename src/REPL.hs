@@ -28,11 +28,44 @@ isEmptyStory _ = False
 modStories f = modify $ \s -> s { stories = f (stories s) }
 putStories s = modStories (\_ -> s)
 
-
 notDone :: Monad m => m Bool
 notDone = pure False
 done :: Monad m => m Bool
 done = pure True
+
+stepOperation bs o os = case o of
+   Posit (PositObject (ElabObj sc p)) -> do
+     forM_ bs $ \b ->
+       case subTerm b sc of
+         ValScope x -> insert x (substitute b p)
+         e -> error $ show e
+     pure [StoryRec bs os]
+   Posit (PositMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p) Nothing) -> do
+     bs' <- mapM (\b ->
+       let ValScope parVal = subTerm b par
+       in do
+         -- todo
+         name <- insertMoment (0) parVal (substitute b p)
+         pure $ B.extend b itVar (ValScope name)) bs
+     pure [StoryRec bs' {- !block on next state : -}os]
+   Posit e -> error $ "bad posit: " <> show e
+   Query (QueryMoments ts p Nothing) -> do
+     current <- gets counter
+     d <- gets db
+     let bs' = flip concatMap bs $ \b -> selectMoments b ts p d
+     pure [ StoryRec bs (Query (QueryMoments current p Nothing) : os)
+          , StoryRec bs' os]
+   Query (QueryMoments _ _ (Just _)) -> error ""
+   Query (QueryObjects p) -> do
+     d <- gets db
+     let bs' = flip concatMap bs $ \b -> selectObjects b p d
+     pure $ [StoryRec bs' os]
+   Query (User i (Right ps)) -> do
+     d <- gets db
+     --let bs' = bjoins bs (unifyPattern d p)
+     let bs' = foldl' (\bs p -> flip concatMap bs $ \b -> selectObjects b p d) bs ps
+     pure [StoryRec bs $ Query (User i (Left bs')) : os]
+   Query (User _ (Left _)) -> pure [StoryRec bs (o:os)] -- incorrect
 
 -- todo: remove refs to Nothing using pattern?
 step :: MonadState (DbStateRec Db) m => Command -> m Bool
@@ -42,38 +75,7 @@ step (Step n) = do
     (_, []) -> notDone
     (pre, StoryRec _ [] : rest) -> putStories (pre <> rest) >> notDone
     (pre, StoryRec bs (o : os) : rest) -> do
-      srs <- case o of
-               Posit (PositObject (ElabObj sc p)) -> do
-                 forM_ bs $ \b ->
-                   case subTerm b sc of
-                     ValScope x -> insert x (substitute b p)
-                     e -> error $ show e
-                 pure [StoryRec bs os]
-               Posit (PositMoment (ElabMom par (TermVar itVar) {-ignore stage-}_ p) Nothing) -> do
-                 bs' <- mapM (\b ->
-                   let ValScope parVal = subTerm b par
-                   in do
-                     -- todo
-                     name <- insertMoment (0) parVal (substitute b p)
-                     pure $ B.extend b itVar (ValScope name)) bs
-                 pure [StoryRec bs' {- !block on next state : -}os]
-               Posit e -> error $ "bad posit: " <> show e
-               Query (QueryMoments ts p Nothing) -> do
-                 current <- gets counter
-                 d <- gets db
-                 let bs' = flip concatMap bs $ \b -> selectMoments b ts p d
-                 pure [ StoryRec bs (Query (QueryMoments current p Nothing) : os)
-                   , StoryRec bs' os]
-               Query (QueryObjects p) -> do
-                 d <- gets db
-                 let bs' = flip concatMap bs $ \b -> selectObjects b p d
-                 pure $ [StoryRec bs' os]
-               Query (User i (Right ps)) -> do
-                 d <- gets db
-                 --let bs' = bjoins bs (unifyPattern d p)
-                 let bs' = foldl' (\bs p -> flip concatMap bs $ \b -> selectObjects b p d) bs ps
-                 pure [StoryRec bs $ Query (User i (Left bs')) : os]
-               Query (User _ (Left _)) -> pure [StoryRec bs (o:os)] -- incorrect
+      srs <- stepOperation bs o os
       putStories (pre <> srs <> rest)
       notDone
 

@@ -1,15 +1,11 @@
 # section: basic mechanics
 
 # schema: location
-location : _ / land{last}.
+[ location : _ / land{last} ].
 
 # mechanic: damage assignment
-[
-  ~damage { amount, target } # target: true of all entities that could receive damage
-]
-
 ~damage {
-  amount %1, # choose 1 at a time
+  @range 0 amount _,
   ?(target T),
   T +damage 1
 }.
@@ -17,14 +13,15 @@ location : _ / land{last}.
 # mechanic: ravage
 ~ravage-phase {
   location C ravage-slot,
-  C invader-card/type (land/type L),
+  C invader-card/type (L land/type),
   +invader-damage { target L },
   +dahan-damage { target L }
 }.
 
+# mechanic: damage/health
 [
   damage : _ / number{+}.
-  damage I < hp I --- alive I.
+  (I damage) < (I hp) --- alive I.
 
   damage : invader / number{+}.
   city I --- I damage 3.
@@ -33,7 +30,10 @@ location : _ / land{last}.
 
   total-invader-damage : land / number{+}.
   invader I, I location L, I damage D --- total-invader-damage L D
-]
+  # using health as a trigger. temporal query:
+].
+
+~damage T A, @eq A (I hp), +destroy { it T }.
 
 ~invader-damage {
   target total-invader-damage A,
@@ -43,80 +43,67 @@ location : _ / land{last}.
 # and so on
 
 # mechanic: range
-[ range : land / land / number{min} ]
-[ L1 adjacent L2, L2 L3 range N --- L1 L3 range (N+1) ]
+[ range : land / land / number{min}
+  L1 adjacent L2, L2 L3 range N --- L1 L3 range (N+1) ].
 
 [ # schema: move, push, gather
   ~move { -it : _, -to : land }
   ~push { -target : land, -type : _, ?it : _, ?to : land }
-]
+].
 
 # mechanic: gather todo fix
 # Move that many things into the target land from land(s) adjacent to it
-~gather[E] {
-  ?[you][limit] (
+~gather {
+  ?(
     Thing location Land,
     Thing is-type type,
-    Land adjacent target,
+    Land adjacent target
   ),
-  +move { it Thing, to target }.
+  +move { it Thing, to target }
 }.
 # mechanic: push
 # Move that many things out of the target land, to adjacent land(s)
 ~push[E] {
-  ?(type location target, to adjacent target),
-  +move.
+  ?(type location +target, +to adjacent target),
+  +move
 }.
 
 # mechanic: gain
 ## there are two types of powers: minor and major.
 +power-type 'minor, +power-type 'major.
-## Choose whether you're gaining a Minor or Major power.
-~gain[Ev] {
-  ~choose-type {
-    @not ([Ev]type T),
-    +[Ev]type (?[you](power-type))
-  }
-}.
-
-## Choose whether you're gaining a Minor or Major power.
-## Draw 4 cards from that deck.
-~gain[Ev] {
+# Choose whether you're gaining a Minor or Major power.
+# Draw 4 cards from that deck.
+# Move 1 to your hand and discard the rest.
+[ ~gain { type, gained } ].
+~gain {
+  ?( power-type +type ),
   +choose-type,
   deck/type Deck type,
-  +Options,
-  +4 draw-card { from Deck, to Options },
-  ?[you] [1](location C Options),
-  +move { it C, to (you hand) },
-  ( location C' Options, +move { it C', to (deck/discard D) } )
+  +place Options,
 
-  +[Ev]gained C,
+  (@range 0 4 _, draw-card { from Deck, to Options } ),
+  ?[you](location Chosen Options),
+  +move { it Chosen, to (you hand) },
+  ( C location Options, +move { it C, to (D deck/discard) } ),
+
+  +gained Chosen
 }.
 
 ## After you get a new Major Power, you must Forget one of your Power Cards
-~gain > { type 'major, +forget }.
+>gain { type 'major, +forget }.
 
 # mechanic: forget
 # Choose a power card you own. move it to the discard pile of the deck of its type
-~forget[F] {
-  ?[you][1](you player/power P),
-  +[F]it P,
+[ ~forget { it } ].
+
+~forget {
+  ?[you](you player/power P),
+  +it P,
   PowerDeck deck/type (P card/type),
   PowerDeck deck/discard Discard,
-  +move { it P, to Discard } # aka: ((_ deck/type (P type)) deck/discard)
+  +move { it P, to Discard }
 }.
 
-
-# targeting restriction enum
-+target-type 'any,
-+target-type 'invaders,
-+target-type 'dahan,
-+target-type 'no-blight,
-+target-type 'mountain, # etc (all singletons and pairs ??)
-.
-
-+source-type 'normal,
-+source-type 'sacred.
 
 # mechanic: resolve-power, target-power
 ## ! experiment at new semantics
@@ -126,7 +113,7 @@ location : _ / land{last}.
   range S T < resolve-power.range
   ---
   it card/targetable S T
-]
+].
 
 [ # schema: resolve-power
   ~turn {
@@ -140,57 +127,52 @@ location : _ / land{last}.
     ~fast-phase { resolve-power },
     ~slow-phase { resolve-power },
   }
-]
+].
 
-~target-power { it power/range R, +range R }.
+~target-power { +range (it power/range) }.
 
 ~target-power {
   it targets-land,
-  ?(it power/can-target source target),
+  ?(it power/can-target source target)
 }.
 
 ~target-power {
   it targets-spirit,
-  ?(it power/can-target Spirit),
+  ?(it power/can-target Spirit)
 }.
 
 ~resolve-power {
   +target-power, +activate
-}
+}.
 
-[ Card location play-area --- power-in-play Card ]
+[ Card location play-area --- power-in-play Card ].
 # a rule about thresholds for innate powers
 
 ~fast-phase {
-  ?(power-in-play P, fast P)
+  ?(power-in-play P, fast P),
   +resolve-power { it P, you (P power/owner) }
-}
+}.
 
 ~slow-phase {
-  ?(power-in-play P, slow P)
+  ?(power-in-play P, slow P),
   +resolve-power { it P, you (P power/owner) }
-}
+}.
 
-card/range C N, range S T < N --- card/reachable C S T.
-card/target-type C 'any, card/reachable C S T --- valid-target C S T.
-card/target-type C 'invaders, if ( located invader -> T ), card/reachable C S T --- valid-target C S T.
-
-# either:
-  card C, C { .name = 'sucking_ooze }, desert|wetland T --- card/valid-target C T.
-  card C, C.name = 'sucking_ooze, desert|wetland T --- card/valid-target C T.
-C name 'sucking_ooze, desert|wetland T --- card/valid-target C T.
-desert|wetland T --- card/valid-target (_ name 'sucking_ooze) T.
---- card/valid-source (_ card/name 'sucking_ooze) (desert|wetland).
+[
+  card/range C N, range S T < N --- card/reachable C S T.
+  card/target-type C 'any, card/reachable C S T --- valid-target C S T.
+  card/target-type C 'invaders, if ( located invader -> T ), card/reachable C S T --- valid-target C S T.
 
 # use local range predicate, derive local reachable predicate
-distance S T < target-power.range --- target/reachable S T.
+  (distance S T) < target-power.range --- target/reachable S T.
+].
 # sky stretches to shore
-coastal T, sky-stretches-active P, target-power.you P --- target-power.range 3
+#[ coastal T, sky-stretches-active P, target-power.you P --- target-power.range 3 ].
 
 # section: minor/major powers
 
-# name: bargains of power and protection
-# remove 1 of your Presence on the island from the game, setting it on Reminder Card.
+#name: bargains of power and protection
+#text: remove 1 of your Presence on the island from the game, setting it on Reminder Card.
 # from now on: each Dahan within 1-> of your Presence provides 1 Defend in its land,
 # and you gain 1 less Energy each turn.
 
@@ -198,31 +180,24 @@ coastal T, sky-stretches-active P, target-power.you P --- target-power.range 3
   +remove-presence,
   +power-and-protection you 1
 }.
-[ power-and-protection P N, location dahan L, adjacent L (P spirit/presence location)
-  --- defend L N ]
+[ power-and-protection P N, location dahan L,
+  adjacent L (P spirit/presence location)
+  -------------------------------------------
+  defend L N
+].
 
-# name: gift of power
-## target Spirit gains a Minor Power Card.
-~activate { it name = 'gift_of_power,
+#name: gift of power
+#text: target Spirit gains a Minor Power Card.
+~activate { it card/name 'gift-of-power,
   +gain { type 'minor }
 }.
 
-# name: gnawing rootbiters
-+card C {
-  cost 0,
-  name 'rootbiters,
-  element 'earth,
-  element 'animal,
-  speed 'slow,
-  land-targeted,
-  range (<= 1),
-  source 'normal,
-  target 'any,
-}
-
-## push up to 2 towns
-~activate { it name = 'rootbiters,
-  +push { limit [0,2], type 'town }
+#name: gnawing rootbiters
+#text: push up to 2 towns
+~activate { it card/name 'rootbiters,
+  ?(@range 0 2 N),
+  @range 0 N _,
+  +push { limit 2, type 'town }
   # ?[ it owner ][<= 2]( located T -> target, town T ),
   # +push { it T }
 }.
@@ -230,43 +205,46 @@ coastal T, sky-stretches-active P, target-power.you P --- target-power.range 3
 # name: instruments of their own ruin
 # (threshold version) if Invaders Ravage in target land, they Damage Invaders in adjacent lands instead of Dahan and the land.
 # Dahan in target land do not fight back
-~turn T { ~activate { +[T]instruments-of-ruin target } }.
+# use new predicate to remember it was played
+#   (for the duration of the turn)
 ~turn {
-  > activate { target L, card/name _ 'instruments },
+  # if instruments was played this turn
+  >activate { target L, it card/name 'instruments },
   ~ravage-phase {
-    ( ~invader-damage E { @cancel E } ),
-    ( ~dahan-damage E { @cancel E } ),
-    total-invader-damage target &1, # for each single damage,
-    ?(invader I, I location (adjacent target), alive I), # choose adjacent invader
+    # prevent normal damage episodes
+    ( ~invader-damage { @stop } ),
+    ( ~dahan-damage   { @stop } ),
+    # for each point of damage
+    total-invader-damage target N,
+    @range 1 N _,
+    # choose adjacent invader and damage it
+    ?(invader I, I location adjacent target),
     +damage { it I }
-    # specify that damage is assigned to targets in adjacent lands
   }
 }.
 
 # name: promises of protection
 # gather up to 2 Dahan. Dahan have +2 Health while in target land.
+[ ~turn { bonus-dahan-health-land } ].
 ~activate {
-  +gather { limit (<= 2), type 'dahan },
-  +[turn]bonus-health I { # TODO
-    amount 2,
-    target target,
-    type 'dahan
-  }
+  +gather { limit 2, type 'dahan },
+  +bonus-dahan-health-land E,
+    E +e/amount 2,
+    E +e/land target,
 }.
 
-bonus-health I,
-located T -> (I land),
-is-type T (I type)
----
-health T -> (I amount) # dynamic aggregated
+[ bonus-dahan-health-land E,
+  located D -> (E e/land),
+  ---
+  health D -> (E e/amount) ].
 
-# using health as a trigger. temporal query:
-~health T -> A, A <= 0, +destroy { it T }.
+# TODO got here
 
-# name: reaching grasp
-# target spirit gets +2 range with all their Powers.
-~activate {
-  +[turn]bonus-range { target target, amount 2 }.
+#name: reaching grasp
+#text: target spirit gets +2 range with all their Powers.
+[ ~turn { bonus-range } ].
+~activate { it card/name 'reaching-grasp
+  +bonus-range { target, amount 2 }.
 }.
 
 bonus-range I,
@@ -292,10 +270,11 @@ range Power -> [0, I amount].
   )
 }.
 
-# name: sweep into the sea
-# (push all Explorer and Town one land towards the nearest Ocean)
+#name: sweep into the sea
+#text: (push all Explorer and Town one land towards the nearest Ocean)
 # or (if target land is Coasta, destroy all Explorer and Town)
 # nearest ocean:
+#implicit text: a nearest Ocean is an Ocean whose distance is equal to the minimal distance to any Ocean
 [ range X ocean D --- nearest-ocean-distance X D ]
 [ ocean O, range L O (nearest-ocean-distance L) --- nearest-ocean L O ]
 ~activate { # case 1
