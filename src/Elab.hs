@@ -101,8 +101,6 @@ flattenPredicateVars = (concat <$>) . mapM (elabOperation)
       pure $ [Query (User t (Right ps'))]
     elabOperation x = pure [x]
 
-rootScopeTerm = TermLit (LitScope [])
-
 elabStory s0 = do
   s1 <- flattenNesting rootScopeTerm s0
   flattenPredicateVars s1

@@ -7,7 +7,14 @@ import Data.String
 type Error = String
 type Var = String
 data Pred = Pred String | ExtPred String
-  deriving (Eq, Ord, Show)
+  deriving (Eq, Ord)
+
+predHasSlash (Pred s) = '/' `elem` s
+predHasSlash (ExtPred s) = '/' `elem` s
+instance Show Pred where
+  show (Pred s) = s
+  show (ExtPred s) = "@" <> s
+
 type Sym = String
 type Id = String
 type Scope = [Id]
@@ -74,3 +81,5 @@ instance PP Value where
   pp (ValScope i) = "scope@" <> show i
 instance PP BasicTuple where
   pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs
+
+rootScopeTerm = TermLit (LitScope [])

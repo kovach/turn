@@ -1,11 +1,5 @@
 module Turn where
 
-import Data.Maybe
-import Control.Monad
-import Control.Monad.State
-import System.IO
-import System.Environment
-
 import Types
 import Binding (Binding)
 import qualified Binding as B

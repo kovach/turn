@@ -14,9 +14,10 @@
 ~ravage-phase {
   location C ravage-slot,
   C invader-card/type (L land/type),
-  +invader-damage { target L },
-  +dahan-damage { target L }
+  +ravage-action { target L }
 }.
+
+~ravage-action { +invader-damage, +dahan-damage }.
 
 # mechanic: damage/health
 [
@@ -205,18 +206,16 @@
 # name: instruments of their own ruin
 # (threshold version) if Invaders Ravage in target land, they Damage Invaders in adjacent lands instead of Dahan and the land.
 # Dahan in target land do not fight back
-# use new predicate to remember it was played
-#   (for the duration of the turn)
 ~turn {
   # if instruments was played this turn
   >activate { target L, it card/name 'instruments },
-  ~ravage-phase {
+  ~ravage-action {
+    target L,  # if they Ravage in *target* land
     # prevent normal damage episodes
     ( ~invader-damage { @stop } ),
     ( ~dahan-damage   { @stop } ),
-    # for each point of damage
-    total-invader-damage target N,
-    @range 1 N _,
+    # for each point of damage,
+    total-invader-damage target N, @range 1 N _,
     # choose adjacent invader and damage it
     ?(invader I, I location adjacent target),
     +damage { it I }

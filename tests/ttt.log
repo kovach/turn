@@ -10,6 +10,7 @@
 +you/them 'X 'O, +you/them 'O 'X.
 >turn { you A }, A you/them B, +turn { you B }.
 
+#exit
 
 # the board has 3 rows and 3 columns
 #   comment: @range a b x is a builtin predicate

@@ -173,4 +173,3 @@ data Command
   | Advance Timestamp
   | Exit
   deriving Show
-

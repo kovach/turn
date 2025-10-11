@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Parse where
 
 import Prelude hiding (Word, lex)
@@ -9,24 +10,34 @@ import Data.Function ((&))
 import Data.List
 import Text.Read (readMaybe)
 
+import Types (Pred(..), predHasSlash)
+
 type Var = String
 type Sym = String
-type Pred = String
+--type Pred = String
 data Literal = LitInt Int | LitSym Sym
 pwrap x = "(" <> x <> ")"
 
 data Tuple = Tuple String [Literal]
 type Arity = Int
 type Schema = Pred -> [Arity]
-data Term = TermVar Var
+data Term a = Term a | TermVar Var
   deriving (Eq, Show)
-data Atom = Atom Pred [Term]
+data Atom a = Atom Pred [Term a]
   deriving (Eq)
-instance Show Atom where
+instance Show a => Show (Atom a) where
   show (Atom p ts) = "atom@(" <> show p <> " " <> unwords (map show ts) <> ")"
-data Word = WVar Var | WPred Pred | WPush | WPop | WHole
+data Word a = WTerm (Term a) | WPred Pred | WPush | WPop | WHole
 
-holeString = "_"
+data Temp a
+  -- a partially applied atom with `Arity` missing arguments. vars are in reverse order
+  = TempAtom Pred [Term a] Arity
+  | TempTerm (Term a) -- a variable
+  | TempHole
+  | Temps [Temp a] | Push | Pop
+  deriving (Eq)
+
+hole = TermVar "_"
 
 split delim s = (takeWhile (/= delim) s, drop 1 $ dropWhile (/= delim) s)
 
@@ -43,7 +54,7 @@ parseTuple s =
 parseSchema s =
   words s
   & map (split '/')
-  & map (\(a,b) -> (a, read b))
+  & map (\(a,b) -> (Pred a, read b))
 
 toSchema :: [(Pred, Arity)] -> Schema
 toSchema m =
@@ -57,7 +68,7 @@ toSchema m =
   \k -> case lookup k m' of
     Just v -> v
     Nothing ->
-      if '/' `elem` k then [2] else [1]
+      if predHasSlash k then [2] else [1]
 
 parseDb :: String -> (Schema, [Tuple])
 parseDb s =
@@ -70,23 +81,15 @@ parseDb s =
 
 parseTuples = map parseTuple . lines
 
-data Temp
-  -- a partially applied atom with `Arity` missing arguments. vars are in reverse order
-  = TempAtom Pred [Var] Arity
-  | TempVar Var -- a variable
-  | TempHole
-  | Temps [Temp] | Push | Pop
-  deriving (Eq)
-
-instance Show Temp where
-  show (TempVar v) = v
-  show (TempHole) = holeString
+instance Show a => Show (Temp a) where
+  show (TempTerm v) = show v
+  show (TempHole) = "_"
   show (TempAtom p vs a) = pwrap (show p <> " " <> unwords (map show (reverse vs))) <> "/" <> show a
   show (Temps ts) = "[" <> intercalate " | " (map show ts) <> "]"
   show Push = "push"
   show Pop = "pop"
 
-type M a = ExceptT String (WriterT [Atom] (StateT Int [])) a
+type M b a = ExceptT String (WriterT [Atom b] (StateT Int [])) a
 
 fresh' :: (MonadState Int m) => m Var
 fresh' = do
@@ -102,28 +105,29 @@ fresh str = do
 
 -- reverse, but also deal with holes
 -- each hole rotates the topmost parameter to the end
-fixVars :: [Var] -> [Var]
+fixVars :: [Term a] -> [Term a]
 fixVars x = fix x'
   where
     x' = reverse x
 
     -- this is not obviously correct (or is it incorrect?)
     fix [] = []
-    fix ("_" : vs) = rotate (fix vs)
+    fix (TermVar "_" : vs) = rotate (fix vs)
     fix (v : vs) = v : fix vs
 
     rotate [] = []
     rotate z = last z : init z
 
-finish :: Pred -> [Var] -> M ()
-finish p vs = tell [Atom p (map TermVar $ fixVars vs)]
+finish :: Pred -> [Term a] -> M a ()
+finish p vs = tell [Atom p (fixVars vs)]
+--finish p vs = tell [Atom p (map TermVar $ fixVars vs)]
 
 type Stack a = [a]
 
 -- Parse state. left side: progress, right side: input sentence.
-type St = (Stack Temp, Stack Temp)
+type St a = (Stack (Temp a), Stack (Temp a))
 
-step :: St -> M St
+step :: (Eq a, Show a) => St a -> M a (St a)
 
 -- [nondeterminism in lexicon]
 --   We handle words that have multiple possible arities here.
@@ -145,7 +149,7 @@ step (l, TempAtom p vs 0 : r) = finish p vs >> pure (l, r)
 -- If both tops are partial atoms and at least one is unary,
 --   bind the unary one to a fresh var `v` and finish it; also bind the other to `v`.
 step (TempAtom p ps 1 : l, TempAtom q qs arity : r) = do
-  v <- fresh'
+  v <- TermVar <$> fresh'
   finish p (v : ps)
   pure (l, TempAtom q (v : qs) (arity - 1) : r)
 -- swap and apply the first case
@@ -153,15 +157,15 @@ step (x1@(TempAtom _ _ _) : l, x2@(TempAtom _ _ 1) : r) = pure (x2 : l, x1 : r)
 
 -- If one top is var and other is atom, bind the var.
 -- Vars behave like unary predicates.
-step (TempVar v : l, TempAtom p vs a : r) =
+step (TempTerm v : l, TempAtom p vs a : r) =
   pure (l, TempAtom p (v : vs) (a - 1) : r)
-step (TempAtom p vs a : l,  TempVar v : r) =
+step (TempAtom p vs a : l,  TempTerm v : r) =
   pure (l, TempAtom p (v : vs) (a - 1) : r)
 
 step (TempAtom p vs a : l,  TempHole : r) =
-  pure (l, TempAtom p (holeString : vs) a : r)
+  pure (l, TempAtom p (hole : vs) a : r)
 step (TempHole : l, TempAtom p vs a : r) =
-  pure (l, TempAtom p (holeString : vs) a : r)
+  pure (l, TempAtom p (hole : vs) a : r)
 
 -- [paren handling]
 step (l, Push : r) = pure (Push : l, r)
@@ -170,15 +174,15 @@ step s@(_, Pop : _) = throwError $ "mismatched ')':\n" <> show s
 
 -- [push step]
 --   Otherwise, push the next word to the stack
-step (l, w@(TempVar {}) : r) = pure (w : l, r)
+step (l, w@(TempTerm {}) : r) = pure (w : l, r)
 step (l, w@(TempAtom {}) : r) = pure (w : l, r)
 step (l, w@(TempHole {}) : r) = pure (w : l, r)
 
 -- [done]
 step (s, []) = pure (s, [])
 
-load :: Schema -> Word -> Temp
-load _ (WVar v) = TempVar v
+load :: Schema -> Word a -> Temp a
+load _ (WTerm v) = TempTerm v
 load _ WPush = Push
 load _ WPop = Pop
 load s (WPred p) = Temps [ TempAtom p [] ar | ar <- s p ]
@@ -189,19 +193,24 @@ wrap f x = do
   x' <- f x
   pure $ if x == x' then Nothing else Just x'
 
-type ParseResult = (Maybe String, [Atom])
+data ParseResult a
+  = Error String [Atom a]
+  | Success0 [Atom a]
+  | Success1 [Atom a] (Temp a)
+  deriving (Show)
 
-run1 :: Schema -> [Word] -> [ParseResult]
-run1 s ws = map (check . fst) $ flip runStateT 0 $ runWriterT $ runExceptT $ do
+run1 :: (Eq a, Show a) => Schema -> [Word a] -> [ParseResult a]
+run1 s ws = map (check) $ flip runStateT 0 $ runWriterT $ runExceptT $ do
     out <- iter (wrap step) ([], map (load s) ws)
     let out' = last out
     case out' of
-      ([], []) -> pure ()
+      ([], []) -> pure Nothing
+      ([t], []) -> pure $ Just t
       _ -> throwError $ "bad parse. temp term remaining: " <> show out'
-    pure ()
   where
-    check (Left err, atoms) = (Just err, atoms)
-    check (_, atoms) = (Nothing, atoms)
+    check ((Left err, atoms), _) = Error err atoms
+    check ((Right Nothing, atoms), _) = Success0 atoms
+    check ((Right (Just t), atoms), _) = Success1 atoms t
 
 iter :: Monad m => (a -> m (Maybe a)) -> a -> m [a]
 iter f v = do
@@ -212,7 +221,7 @@ iter f v = do
       r <- iter f v''
       pure (v : r)
 
-run2 :: Schema -> String -> [ParseResult]
+run2 :: Schema -> String -> [ParseResult Var]
 run2 s = run1 s . map tokenize . lex
 
 lex :: String -> [String]
@@ -223,13 +232,13 @@ lex = words . concatMap go
     go ')' = " ) "
     go c = [c]
 
-tokenize :: String -> Word
+tokenize :: String -> Word Var
 tokenize "(" = WPush
 tokenize ")" = WPop
 tokenize "_" = WHole
-tokenize s@(x : _) | isUpper x = WVar s
-tokenize s@('?' : _) = WVar s
-tokenize s@(_ : _) = WPred s
+tokenize s@(x : _) | isUpper x = WTerm (TermVar s)
+tokenize s@('?' : _) = WTerm (TermVar s)
+tokenize s@(_ : _) = WPred (Pred s)
 tokenize [] = error "empty word"
 
 sch1 :: Schema
@@ -270,8 +279,9 @@ ptest t = do
   putStrLn $ show t <> ":"
   mapM_ printParseResult q
 
-printParseResult (Just e, _) = putStrLn $ e <> "\n"
-printParseResult (Nothing, q) = putStrLn $ unlines (map show q)
+printParseResult (Error e _) = putStrLn $ e <> "\n"
+printParseResult (Success0 q) = putStrLn $ unlines (map show q)
+printParseResult (Success1 q t) = putStrLn $ show t <> "\n" <> unlines (map show q)
 
 chk1 = mapM_ ptest tests
 
