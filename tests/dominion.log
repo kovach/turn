@@ -133,27 +133,25 @@
 # name: bandit
 #t: Gain a gold. each other player reveals the top 2 cards of their deck, trashes a revealed Treasure other than Copper, and discards the rest.
 ~activate { it card/name 'bandit,
-  ( card/pile 'gold P, pile/top P C, +gain { it C } ),
+  ( 'gold card/pile pile/top C, +gain { it C } ),
   ( you you/them T, +attack { target T } )
 }.
 ~attack { it card/name 'bandit,
-  +reveal { from (target player/deck) -> it Card1 },
-  +reveal { from (target player/deck) -> it Card2 },
   +pile Temp,
-  +move { it Card1, to Temp },
-  +move { it Card2, to Temp },
+  ( range 1 2 _,
+    +reveal { from (target player/deck) -> it C },
+    +move { it C, to Temp } ),
   ( ?( location C Temp, treasure C, @not (copper C) ),
     +trash { it C } ),
   ( location C Temp, +discard { it C } )
 }.
-
 
 #name: cellar
 #t: +1 action. discard any number of cards. +1 Card per card discarded.
 ~activate { it card/name 'cellar
   +extra-action,
   @range 1 (you player/hand hand/size) _,
-  ( ?(C located (you player/hand)), +discard { it C } ),
+  ( ?(C location (you player/hand)), +discard { it C } ),
   +draw-card
 }.
 
@@ -164,7 +162,7 @@
   you you/them P, +extra-card { you P }
 }.
 
-#
+
 #name: gardens
 #t: worth 1 VP per 10 cards you have (round down)
 [ player P, N = count (C location (P deck)), G card/name 'garden, G location (P deck) --- G card/victory-value (N/10) ].
@@ -192,7 +190,7 @@
 ~do-library {
   lt (count (C location (you hand))) 7,
   +extra-card { -> it C },
-  ( ?(C action), C +location aside ),
+  ( ?(C action), +location C aside ),
   +do-library
 }.
 
@@ -272,14 +270,15 @@
   +gain { it T }
 }.
 
+
 #name: sentry
 #t: +1 Card, +1 Action. look at the top 2 cards of your deck. Trash and/or discard any number of them. put the rest back on top in any order.
 ~activate { it card/name 'sentry,
   +place P,
-  ( @range 1 2 _, +move { it (you deck pile/top), to P } ),
+  ( @range 1 2 _, +move { it (you player/deck pile/top), to P } ),
   ( ?(C location P), +trash { it C } ),
   ( ?(C location P), +discard { it C } ),
-  (C location P, +move { it C, to (you deck pile/top) })
+  (C location P, +move { it C, to (you player/deck pile/top) })
 }.
 
 #name: smithy
@@ -289,7 +288,7 @@
 }.
 
 # name: throne room
-# you may play an Action card from your hand twice
+#t: you may play an Action card from your hand twice
 ~activate {
   ?(action C, C location (you player/hand)),
   +[2]play-action {it C}

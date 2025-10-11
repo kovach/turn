@@ -68,6 +68,9 @@ flattenStmt root = \case
   Choose' t s -> do
     s' <- flattenStory root s
     pure $ [Choose' t s']
+  Sub s -> do
+    s' <- flattenStory root s
+    pure $ [Sub s']
   x -> pure [x]
 
 flattenIO par (IOExpr pre post) = do
