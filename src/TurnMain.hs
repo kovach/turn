@@ -40,8 +40,8 @@ loadFile f = do
   let withoutComment =
         unlines . map removeLineComment . filter notComment .
         takeWhile (/= "#exit") . lines $ f
-  --let (stories, commands) = assertParse P.inputFile withoutComment
-  let defs = assertParse (P.program <* ws) withoutComment
+  let (defs, commands) = assertParse P.inputFile withoutComment
+  --let defs = assertParse (P.program <* ws) withoutComment
   let (stories) = mapMaybe (toStory) defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
   stories'' <- mapM convert stories'
@@ -52,8 +52,7 @@ loadFile f = do
   liftIO $ mapM_ print stories''
   loadCore stories''
   --liftIO $ mapM_ (\x -> ppStoryDef x >> putStrLn "") defs
-  pure []
-  --pure commands
+  pure commands
 
 loadCore stories = do
   let stories' = map (StoryRec B.empty) stories

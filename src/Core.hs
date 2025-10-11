@@ -107,8 +107,8 @@ addParentScope s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
 addScopeId :: Scope -> BasicTuple -> BasicTuple
 addScopeId s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
 
-addStage :: Stage -> BasicTuple -> BasicTuple
-addStage s (BasicTuple p vs) = BasicTuple p (ValInt s : vs)
+addStage :: Phase -> BasicTuple -> BasicTuple
+addStage s (BasicTuple p vs) = BasicTuple p (ValPhase s : vs)
 
 -- tuple format:
 -- predicate [ parentScope, ... values ]
@@ -117,20 +117,25 @@ insert sc t = do
   i <- fresh
   modify $ \s -> s { db = DbEntry i (addParentScope sc t) : db s }
 
-insertMoment :: MonadState (DbStateRec Db) m => Stage -> Scope -> BasicTuple -> m Scope
+insertMoment :: MonadState (DbStateRec Db) m => Phase -> Scope -> BasicTuple -> m Scope
 insertMoment st parent t = do
-  name <- freshMomentId "todo"
+  name <- freshMomentId "e"
   let scopeId = name : parent
   insert parent (addScopeId scopeId $ addStage st $ t)
   pure scopeId
 
-pattern MomentTuple pred par it stage vs = BasicTuple pred (ValScope par : ValScope it : ValInt stage : vs)
+pattern MomentTuple pred par it stage vs = BasicTuple pred (ValScope par : ValScope it : ValPhase stage : vs)
+
+phaseSucc :: Phase -> Phase
+phaseSucc Pre  = Active
+phaseSucc Active = Done
+phaseSucc _ = error ""
 
 insertSuccessor :: MonadState (DbStateRec Db) m => BasicTuple -> m ()
 insertSuccessor (MomentTuple pr pval it stval vs) = do
   i <- fresh
-  modify $ \s -> s { db = DbEntry i (MomentTuple pr pval it (stval + 1) vs) : db s }
-insertSuccessor _ = error ""
+  modify $ \s -> s { db = DbEntry i (MomentTuple pr pval it (phaseSucc stval) vs) : db s }
+insertSuccessor e = error $ show e
 
 delete :: MonadState (DbStateRec Db) m => Timestamp -> m BasicTuple
 delete ts = do
@@ -150,17 +155,69 @@ subTerm _ _ = error "todo"
 substitute :: Binding -> Pattern -> BasicTuple
 substitute b (Pattern p ts) = BasicTuple p (map (subTerm b) ts)
 
--- HERE: do relvar function
-selectMoments = undefined
-selectObjects = undefined
+pattern ElabMom sc it st p = ScopedPattern (sc) (it) st p
+
+-- succeeds if term scope is a prefix of value scope
+unifyMomentScope :: Binding -> Term -> Value -> Maybe Binding
+unifyMomentScope b (TermLit (LitScope [])) _ = pure b
+unifyMomentScope b (TermLit (LitScope (v : _))) (ValScope vs) = do
+  guard (v `elem` vs)
+  pure b
+unifyMomentScope  b (TermVar var) (ValScope vs) =
+  case B.lookup var b of
+    Just (ValScope (v : _)) -> guard (v `elem` vs) >> pure b
+    Nothing -> pure $ B.extend b var (ValScope vs)
+    _ -> error "no"
+unifyMomentScope _ _ _ = error "no"
+
+unifyVal :: Binding -> Term -> Value -> Maybe Binding
+unifyVal subst (TermVar var) v =
+  case B.lookup var subst of
+    Nothing -> Just (B.extend subst var v)
+    Just v' -> if v' == v then Just subst else Nothing
+unifyVal subst (TermLit l) v = if valueOfLit l == v then Just subst else Nothing
+unifyVal _ t _ = error $ "invalid pattern" <> show t
+
+unifyPattern1 :: Binding -> BasicTuple -> Pattern -> Maybe Binding
+unifyPattern1 b (BasicTuple p' vs) (Pattern p ts) =
+    if p == p' && length vs == length ts
+    then foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
+    --then foldM unify b (zip ts vs)
+    else Nothing
+  where
+    unify subst (TermVar v, l) = Just (B.extend subst v l)
+    unify subst (TermLit l, v) = if valueOfLit l == v then Just subst else Nothing
+    unify _ _ = error $ "invalid pattern" <> show p
+
+unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
+unifyMomPattern b entry (ElabMom sc it st p) =
+  case entry of
+    (DbEntry ts (BasicTuple pr (pval : itval : ValPhase stval : vs))) -> do
+      guard (st == Fact || stval == st)
+      b0 <- unifyMomentScope b sc pval -- todo
+      b1 <- unifyVal b0 it itval
+      b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
+      pure $ B.addDependency b2 ts
+    _ -> Nothing
+unifyMomPattern _ _ _ = error "unelab"
+
+selectMoments :: Binding -> Timestamp -> ScopedPattern -> Db -> [Binding]
+selectMoments b ts p = mapMaybe $ \e ->
+  if timestamp e > ts then do
+    unifyMomPattern b e p
+  else Nothing
+
+selectObjects :: Binding -> ScopedPattern -> Db -> [Binding]
+selectObjects b p = mapMaybe $ \e -> unifyMomPattern b e p
+
 solveQuery = undefined
 
 stepOperation :: MonadState (DbStateRec Db) m =>
   Binding -> Operation -> Story -> m [StoryRec]
 stepOperation b p k = case p of
-   Posit (ScopedPattern par (TermVar itVar) _ p) -> do
+   Posit (ScopedPattern par (TermVar itVar) ph p) -> do
      let ValScope parVal = subTerm b par
-     name <- insertMoment (0) parVal (substitute b p)
+     name <- insertMoment ph parVal (substitute b p)
      let b' = B.extend b itVar (ValScope name)
      pure [StoryRec b' k]
    Posit e -> error $ "bad posit: " <> show e
@@ -184,7 +241,8 @@ stepOperation b p k = case p of
 
 data Command
   = Step Int
-  | Choose Int [Int]
+  | Choose Int [Binding]
+  | Choose_ Int [Int]
   | Assert Int
   | Advance Timestamp
   | Exit
@@ -198,6 +256,9 @@ notDone = pure False
 done :: Monad m => m Bool
 done = pure True
 
+bjoins :: [Binding] -> [Binding] -> [Binding]
+bjoins as bs = flip concatMap as (\a -> mapMaybe (B.join a) bs)
+
 step :: MonadState (DbStateRec Db) m => Command -> m Bool
 step (Step n) = do
   stories <- gets stories
@@ -209,7 +270,7 @@ step (Step n) = do
       putStories (pre <> srs <> rest)
       notDone
 
-step (Choose rule choices) = do
+step (Choose_ rule choices) = do
   stories <- gets stories
   case splitAt (rule-1) stories of
     (_, []) -> notDone
@@ -221,6 +282,20 @@ step (Choose rule choices) = do
           notDone
         _ -> error "todo"
     _ -> notDone -- incorrect
+
+step (Choose rule bindings) = do
+  stories <- gets stories
+  case splitAt (rule - 1) stories of
+    (_, []) -> notDone
+    (pre, StoryRec b (o : os) : rest) ->
+      case o of
+        -- ...danger
+        _ -> do
+          putStories (pre <> [StoryRec b' os | b' <- bjoins [b] bindings] <> rest)
+          notDone
+        _ -> error "todo"
+    _ -> notDone -- incorrect
+
 
 step (Assert numTuples) = do
   d <- gets db

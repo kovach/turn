@@ -21,7 +21,7 @@ type Scope = [Id]
 type Stage = Int
 data Literal = LitInt Int | LitSym Sym | LitScope Scope
   deriving (Eq, Ord)
-data Value = ValInt Int | ValSym Sym | ValScope Scope
+data Value = ValInt Int | ValSym Sym | ValScope Scope | ValPhase Phase
   deriving (Show, Eq, Ord)
 data Term
   = TermVar Var
@@ -73,12 +73,21 @@ instance Show Literal where
 class PP a where
   pp :: a -> String
 
+instance PP Phase where
+  pp Pre = "<"
+  pp Active = "~"
+  pp Done = ">"
+  pp Fact = "."
+
 instance PP Pred where
   pp (Pred p) = p
+
 instance PP Value where
   pp (ValInt i) = show i
   pp (ValSym i) = "'" <> i
   pp (ValScope i) = "scope@" <> show i
+  pp (ValPhase i) = pp i
+
 instance PP BasicTuple where
   pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs
 

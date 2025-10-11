@@ -7,6 +7,7 @@ import ParserCombinator
 import qualified Types as T
 import qualified Core as C
 import qualified Turn as E
+import qualified Binding as B
 
 pred :: Parser T.Pred
 pred = (T.Pred <$> predicate) <|> (char '@' *> (T.ExtPred <$> predicate))
@@ -21,6 +22,12 @@ term = v <|> p <|> pp <|> n <|> sym <|> tq
     tq = parens $ T.TermQuery <$> query
     n = (T.TermLit . T.LitInt <$> nat)
     sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
+
+value :: Parser T.Value
+value = i <|> sym
+  where
+    i = T.ValInt <$> nat
+    sym = char '\'' *> (T.ValSym <$> identifier)
 
 -- pred X Y
 pattern :: Parser T.Pattern
@@ -83,11 +90,15 @@ program = many (ws *> (a <|> b) <* ws <* char '.')
     a = E.StoryDef <$> story1
     b = E.SADDef <$> sad
 
+binding :: Parser B.Binding
+binding = B.ofList <$> (brackets $ sepBy ws1 ((,) <$> variable <* (ws *> char ':' <* ws) <*> value))
+
 command :: Parser C.Command
 command = step <|> choose <|> assert <|> advance <|> exit
   where
     step = (C.Step <$> nat)
-    choose = ((string "c") *> (C.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
+    --choose = ((string "c") *> (C.Choose <$> (ws1 *> nat ) <*> (many (ws1 *> nat))))
+    choose = C.Choose <$> (string "opt" *> ws1 *> nat) <*> (ws1 *> sepBy ws binding)
     assert = string "assert" *> ws1 *> (C.Assert <$> nat)
     advance = string "go" *> ws1 *> (C.Advance <$> nat)
     exit = string "exit" *> pure C.Exit

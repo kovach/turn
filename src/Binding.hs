@@ -15,6 +15,8 @@ data Binding = Binding
 empty :: Binding
 empty = Binding [] []
 
+ofList xs = Binding xs []
+
 extend :: Binding -> Var -> Value -> Binding
 extend (Binding subst d) v l = Binding ((v,l) : subst) d
 
