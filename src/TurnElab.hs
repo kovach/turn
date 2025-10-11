@@ -24,8 +24,8 @@ toCore = map go
     go (Choose' act qs) = C.Choose' act (Right $ map fix qs)
       where
         fix (SingleQuery pat Nothing) = convertPattern pat
-        fix _ = error "todo"
-    go (Sub _) = error "todo"
+        fix e = error $ "todo: " <> show e
+    go (Sub _) = C.Noop
     go (Stop _) = error "todo"
     go c = error $ "incorrect:\n" <> show c
 
@@ -79,6 +79,7 @@ flattenIO par (IOExpr pre post) = do
 
   where
     fixPre (TermPred p : rest) = TermPosPred p : rest
+    fixPre [] = []
     fixPost = id
 
 storyOfQuery :: Query -> Story

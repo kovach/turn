@@ -1,18 +1,73 @@
-# mechanics
 
-% deck : player / location
-% hand : player / _
-% discard : player / _
+#t: to move it there, update location
+~move { it +location there }.
 
-#todo
-~extra-card { }
-~extra-action { you +player/actions 1 }
-~extra-coin { }
+~shuffle-stack-onto {
+#t: choose one card from pile
+  ?(part-of X pile),
 
-#todo
-[
-  --- P other/player Q
-]
+#t: if a card is on top of it, move it to the pile
+  ( location C X, +location C pile ),
+
+#t: move the card to the target
+  +move { it X, there destination },
+
+#t: continue shuffling onto that card
+  +shuffle-stack-onto { destination X }
+
+}.
+
+~shuffle-stack {
+  +stack L,
+#t: shuffle onto a temporary stack
+  +shuffle-stack-onto { destination L },
+
+#t: move the cards back
+  ~move { it (L stack/bottom), there pile }
+
+}.
+
++setup, +start-game.
+
+~setup { +setup-players, +setup-decks }.
+
+#t: each player has a deck, hand, discard pile, and a play area.
+~setup-players {
+  +player 'me, +player 'you,
+  +you/them 'me 'you, +you/them 'you 'me,
+  ( player P,
+    +player/deck P _, +player/hand P _, +player/discard P _, +player/pa P
+  )
+}.
+
+#t: each player
+~setup-decks { player P,
+
+#t: takes 3 estates and 7 coppers and shuffles them
+  ( @range 1 3 _, +deal-estate { to P }), ( @range 1 7 _, +deal-copper {to P}), +shuffle-stack { pile (P player/deck) }
+}.
+
+~deal-estate {
+  +estate C, +card C, +card/name C 'estate, +location C (to player/deck)
+}.
+
+
+~start-game {
+#t: randomly choose a starting player
+  ?[random](player First),
+
+#t: each player draws a hand of 5 cards
+  ( player P, +draw-hand { you P } ),
+  +turn { player First }
+}.
+
+
+[ deck : player / location
+  hand : player / _
+  discard : player / _
+].
+
+~extra-action { you +player/actions 1 }.
 
 #mechanic: piles
 [
@@ -21,191 +76,187 @@
   % pile/size : place / number { max }.
   C card/pile/position P N --- P pile/size N.
   C card/pile/position P N, pile/size P N --- P pile/top C.
-]
+].
 
+#t: Each turn has three phases: Action, then Buy, then Clean-up.
 ~turn { +action-phase, +buy-phase, +cleanup-phase }.
 
-
 #mechanic: +1 card
-#text: You draw the card immediately. If you have to draw more cards than are left in your deck, you shuffle your discard pile, put it under your deck, and then draw. If there still are not enough cards to draw, you just draw as many as you can.
+#t: You draw the card immediately. If you have to draw more cards than are left in your deck, you shuffle your discard pile, put it under your deck, and then draw. If there still are not enough cards to draw, you just draw as many as you can.
 ~draw-card {
-  you deck pile/size = 0, +reshuffle-discard
+  you deck pile/size 0, +reshuffle-discard
 }.
+
 ~draw-card {
-  +it (you deck pile/top),
-  +move { to (you hand) }
+  +it (you player/deck pile/top),
+  +move { to (you player/hand) }
 }.
 
 #todo
 ~reshuffle-discard { }.
 
 #mechanic: discard
-% discard : { ?it : card }
 ~discard {
-  ?(+it location (you hand)),
-  +move { to (you discard) }
+  ?(C location (you player/hand)),
+  +move { it C, to (you player/discard) }
 }.
 
-#mechanic: gain
-#todo
 
 # mechanic: play-action
 # To play an Action card, the player takes an Action card from their hand and lays it face-up in their play area.
 # They ... follow the instructions written on that card from top to bottom.
-% play-action { it }
 ~play-action { # it
-  +move { to (you play-area) },
+  +move { to (you player/pa) },
   +activate
 }.
 
-# mechanic: card stats
-# each card will have a line like this one:
-#   +card/name C 'artisan, +card/cost C 6, +action C.
 
 # mechanic: trash
 # Put the card into the Trash pile.
 ~trash { +move { to trash-pile } }.
 
-# name: artisan
-# gain a card to your hand costing up to 5.
-#   put a card from your hand onto your deck.
+#t: artisan. action. cost 6.
 +card/name C 'artisan, +card/cost C 6, +action C.
-~activate { ?card/name it 'artisan,
-  ( ?[you](available-card C, card/cost C <= 5),
-    +gain { to (you hand), it C } ),
-  ( ?[you](located C -> (you hand)),
-    +move { it C, to (you deck) } )
+
+~activate { it card/name 'artisan,
+#t: gain a card to your hand costing up to 5.
+  ( ?[you](available-card C, @le (card/cost C) 5),
+    +gain { to (you player/hand), it C } ),
+
+#t:   put a card from your hand onto your deck.
+  ( ?[you](located C (you player/hand)),
+    +move { it C, to (you player/deck) } )
+
 }.
 
 
 # name: bandit
-# Gain a gold. each other player reveals the top 2 cards of their deck,
-#   trashes a revealed Treasure other than Copper, and discards the rest.
-~activate { ?card/name it 'bandit,
+#t: Gain a gold. each other player reveals the top 2 cards of their deck, trashes a revealed Treasure other than Copper, and discards the rest.
+~activate { it card/name 'bandit,
   ( card/pile 'gold P, pile/top P C, +gain { it C } ),
-  +attack { from you -> target P },
-  +reveal { from (you deck) -> it Card1 },
-  +reveal { from (you deck) -> it Card2 },
+  ( you you/them T, +attack { target T } )
+}.
+~attack { it card/name 'bandit,
+  +reveal { from (target player/deck) -> it Card1 },
+  +reveal { from (target player/deck) -> it Card2 },
   +pile Temp,
   +move { it Card1, to Temp },
   +move { it Card2, to Temp },
-  ( ?[P]( located C -> Temp, treasure C, @not (copper C) ),
+  ( ?( location C Temp, treasure C, @not (copper C) ),
     +trash { it C } ),
-  ( ?located C -> Temp, +discard { it C } )
+  ( location C Temp, +discard { it C } )
 }.
-#todo
 
-~attack { from P, player P', P != P', +target P }.
 
 #name: cellar
-# +1 action. discard any number of cards. +1 Card per card discarded.
-~activate {
-  +action,
-  ?(number N),
-  ?[N](C located (you player/hand)),
-  +[N]draw-card
+#t: +1 action. discard any number of cards. +1 Card per card discarded.
+~activate { it card/name 'cellar
+  +extra-action,
+  @range 1 (you player/hand hand/size) _,
+  ( ?(C located (you player/hand)), +discard { it C } ),
+  +draw-card
 }.
-
-#name: chapel (boring)
 
 #name: council room
-#text: +4 Cards, +1 Buy. Each other player draws a card.
+#t: +4 Cards, +1 Buy. Each other player draws a card.
 ~activate {
-  +[4]draw-card, +buy,
-  player P, P != you, +draw-card { you P }
+  ( @range 1 4 _, +extra-card ), +extra-buy,
+  you you/them P, +extra-card { you P }
 }.
 
+#
 #name: gardens
-#text: worth 1 VP per 10 cards you have (round down)
+#t: worth 1 VP per 10 cards you have (round down)
 [ player P, N = count (C location (P deck)), G card/name 'garden, G location (P deck) --- G card/victory-value (N/10) ].
 
 #name: harbinger
-#text: +1 Card, +1 Action. look through your discard pile. you may put a card from it onto your deck.
+#t: +1 Card, +1 Action. look through your discard pile. you may put a card from it onto your deck.
 ~activate {
   +draw-card, +action,
-  ?(C location (you discard-pile)),
-  +move { it C, to (you deck pile/top) }
+  ?(C location (you player/discard)),
+  +move { it C, to (you player/deck pile/top) }
 }.
 
 #name: laboratory
-#text: +2 Cards, +1 Action.
+#t: +2 Cards, +1 Action.
 ~play-card { it card/name 'laboratory,
-  +[2]draw-card, +action
+  +extra-card, +extra-card, +extra-action
 }.
 
 #name: library
-#text: draw until you have 7 cards in hand, skipping any Action cards you choose to; set those aside, discarding them afterwards
+#t: draw until you have 7 cards in hand, skipping any Action cards you choose to; set those aside, discarding them afterwards
 ~activate {
   +do-library { aside A },
   C location aside, +discard { it C }
 }.
-
 ~do-library {
-  count (C location (you hand)) < 7,
-  +draw-card { -> it C },
+  lt (count (C location (you hand))) 7,
+  +extra-card { -> it C },
   ( ?(C action), C +location aside ),
   +do-library
 }.
 
-#name: merchant
-#text: +1 Card, +1 Action. the first time you play a Silver this turn, +1 Coin.
-% ~turn { merchant-token : _ }
-~activate {
-  +draw-card, +extra-action,
-  +merchant-token _
-}.
 
-~play-treasure { it silver, @delete (merchant-token _), +extra-coin }.
+#name: merchant
+#t: +1 Card, +1 Action. the first time you play a Silver this turn, +1 Coin.
+~activate {
+  +extra-card, +extra-action,
+  +merchant-token T, +location T you
+}.
+~play-treasure { it silver, merchant-token T, T location you, +extra-coin, +location T trash }.
+
 
 #name: militia
-#text: +2 Coin. each other player discards down to 3 cards in hand.
+#t: +2 Coin. each other player discards down to 3 cards in hand.
 ~activate {
-  +[2]extra-coin,
-  you other/player P,
-  +resolve-attack { target P }
+  +extra-coin, +extra-coin,
+  you other/player P, +attack { target P }
 }.
-~resolve-attack { it card/name 'militia,
-  count (C location (target hand)) > 3,
+~attack { it card/name 'militia,
+  gt (count (C location (target hand))) 3,
   +discard { you target },
-  ~resolve-attack
-}. #todo done?
+  +attack
+}.
+
 
 #name: mine
-#text: you may trash a Treasure from your hand. gain a Treasure to your hand costing up to 3 more than it.
-~activate {
-  ?(C location (you hand), treasure C),
-  +gain { to (you hand), target (T treasure, T card/cost <= ((C card/cost) + 3) }
+#t: you may trash a Treasure from your hand. gain a Treasure to your hand costing up to 3 more than it.
+~activate { it card/name 'mine,
+  ?(C location (you player/hand), treasure C),
+  ?(T treasure, @le (T card/cost) (plus (C card/cost) 3)),
+  +gain { to (you player/hand), it T }
 }.
+
 
 
 # name: mining village
 # +1 Card, +2 Actions. You may trash this for +2 Coin.
-~activate { it card/name 'mining_village,
-  +draw-card, +[2]action,
-  ?(), +trash, +[2]coin.
-}
+~activate { it card/name 'mining-village,
+  +extra-card, +extra-action, +extra-action,
+  ?(), +trash, +extra-coin, +extra-coin
+}.
 
 # name: moat
-# +2 Cards
-# ---
-# When another player plays an Attack card, you may first reveal this from your hand, to be unaffected by it.
-~activate { ?card/name it 'moat, +[2]gain-card }.
+#t: +2 Cards. When another player plays an Attack card, you may first reveal this from your hand ...
+~activate { it card/name 'moat, +gain-card, +gain-card }.
 ~play-action { card/name Moat 'moat, Moat location (You player/hand), # you hold Moat
-  # they play an attack
-  you Them, attack it, Them != You,
-  # you may
+  you Them, attack it, neq Them You,
   ?(), +reveal { it Moat }, +protection { from it, recipient You }
 }.
 
+#t: to be unaffected by the attack
+~protection { from T, target You },
+  ~attack { it T, target You, @stop }.
+
 #name: moneylender
-#text: you may trash a Copper from your hand for +3 Coin.
+#t: you may trash a Copper from your hand for +3 Coin.
 ~activate { it card/name 'moneylender,
-  ?(C location (you hand), copper C),
-  +trash { it C }, +[3]extra-coin
+  ?(C location (you player/hand), copper C),
+  +trash { it C }, +range 1 3 _, +extra-coin
 }.
 
 #name: poacher
-#text: +1 Card, +1 Action, +1 Coin, discard a card per empty Supply pile
+#t: +1 Card, +1 Action, +1 Coin, discard a card per empty Supply pile
 ~activate { it card/name 'poacher,
   +extra-card, +extra-action, +extra-coin,
   supply-pile pile/size 0,
@@ -213,52 +264,55 @@
 }.
 
 #name: remodel
-#text: Trash a card from your hand. Gain a card costing up to 2 Coin more than it.
+#t: Trash a card from your hand. Gain a card costing up to 2 Coin more than it.
 ~activate { it card/name 'remodel,
-  ?(card C, C location (you hand))
+  ?(card C, C location (you player/hand)),
   +trash { it C },
-  +gain { target (T card/cost <= ((C card/cost) + 2)) }
+  ?(@le (T card/cost) (plus (C card/cost) 2)),
+  +gain { it T }
 }.
 
 #name: sentry
-#text: +1 Card, +1 Action. look at the top 2 cards of your deck. Trash and/or discard any number of them. put the rest back on top in any order.
+#t: +1 Card, +1 Action. look at the top 2 cards of your deck. Trash and/or discard any number of them. put the rest back on top in any order.
 ~activate { it card/name 'sentry,
   +place P,
-  +[2]move { it (you deck pile/top), to P },
+  ( @range 1 2 _, +move { it (you deck pile/top), to P } ),
   ( ?(C location P), +trash { it C } ),
   ( ?(C location P), +discard { it C } ),
   (C location P, +move { it C, to (you deck pile/top) })
 }.
 
 #name: smithy
-#text: +3 Cards.
+#t: +3 Cards.
 ~activate { it card/name 'smithy,
-  +[3]extra-card
+  @range 1 3 _, +extra-card
 }.
 
 # name: throne room
 # you may play an Action card from your hand twice
 ~activate {
-  ?(action C, C location (you hand)),
+  ?(action C, C location (you player/hand)),
   +[2]play-action {it C}
 }.
 
-# advanced mechanics
 #mechanic: lose track
-[ ~activate { last-location : card / location{last} } ]
+[ ~activate { last-location : card / location{last} } ].
+
 ~activate {
-  >move { it C, to P },
-  +C activate.last-location P
-}
+#t: after a card moves another card, remember where it moved to
+  >move { it C, to P }, +last-location C P
+}.
+
+#t: if a card tries to move X but X isn't where the card left it, don't move it
+~activate {
+  <move[M] { it location L }, neq (it last-location) L, @stop M
+}.
+
 # note: this asserts `last-location` to the nearest enclosing `activate`.
 # e.g.: throne room invokes `play-action`. this invokes `move`, setting last-location.
 # if the card then moves itself (mining village) its move asserts last-location at a nested `activate`,
 #   so it isn't visible at throne room.
 # the second `play-action` will fail to move it (but will still activate it)
 
-~activate {
-  <move[M] { it location L },
-  (it last-location) != L,
-  @cancel M
-}.
-
+---
+#exit

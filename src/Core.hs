@@ -40,6 +40,7 @@ data Operation
   = Posit ScopedPattern
   | Query Temporal ScopedPattern
   | Choose' Term (Either [Binding] [ScopedPattern])
+  | Noop
   deriving (Eq, Show)
 
 type Story = [Operation]
@@ -182,12 +183,7 @@ unifyPattern1 :: Binding -> BasicTuple -> Pattern -> Maybe Binding
 unifyPattern1 b (BasicTuple p' vs) (Pattern p ts) =
     if p == p' && length vs == length ts
     then foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
-    --then foldM unify b (zip ts vs)
     else Nothing
-  where
-    unify subst (TermVar v, l) = Just (B.extend subst v l)
-    unify subst (TermLit l, v) = if valueOfLit l == v then Just subst else Nothing
-    unify _ _ = error $ "invalid pattern" <> show p
 
 unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
 unifyMomPattern b entry (ElabMom sc it st p) =
