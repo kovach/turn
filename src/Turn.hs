@@ -22,7 +22,7 @@ data S
   = Query Query
   | SingleQuery TScopedPattern (Maybe Story)
   | Posit TScopedPattern (Maybe IOExpr)
-  | Choose'' Term Story
+  | Choose' Term Story
   | Sub Story
   | Stop (Maybe Term)
   deriving (Eq, Show)

@@ -1,33 +1,29 @@
 # tic-tac-toe has two players called 'X' and 'O'
 +player 'X, +player 'O.
 
-
-# 'O' goes first
+# 'O' takes the first turn
 +turn { you 'O }.
-
 
 # players alternate turns
 +you/them 'X 'O, +you/them 'O 'X.
 >turn { you A }, A you/them B, +turn { you B }.
 
-#exit
-
 # the board has 3 rows and 3 columns
 #   comment: @range a b x is a builtin predicate
 #     true if a <= x <= b
 @range 0 3 N, +row N, +col N.
-#  note: it is possible to implement loops in Turn,
-#    which could be used for games with large/dynamic
-#    sized boards
 
+#  Note: it is possible to implement loops in Turn,
+#    which could be used for games with large
+#    or dynamically sized boards.
 
 # implicit fact: a cell is empty if it contains no mark
-[ count (mark _ R C) = 0 --- empty R C. ].
-
+[ row R, col C,
+  count (mark _ R C) = 0
+  --- empty R C ].
 
 # on your turn, choose an empty square and mark it with your symbol
 ~turn { you M, ?[M](empty R C), +mark M R C }.
-
 
 # if three cells in a row are marked the same, that player wins
 [
@@ -36,6 +32,3 @@
   mark M 1 1, mark M 2 2, mark M 3 3 --- win M.  # diagonal
   mark M 1 3, mark M 2 2, mark M 3 1 --- win M.  # diagonal
 ].
-
-#exit
----

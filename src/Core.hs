@@ -16,7 +16,7 @@ import qualified Binding as B
 data ScopedPattern = ScopedPattern
   { s_scope :: Term
   , s_id :: Term
-  , s_stage :: Stage
+  , s_stage :: Phase
   , s_pattern :: Pattern }
   deriving (Eq, Show)
 
@@ -29,9 +29,6 @@ data PositNestPattern = PositNestPattern
 data QueryNestPattern = QueryNestPattern Story
   deriving (Eq, Show)
 
-data Actor' = User Term (Either [Binding] [ScopedPattern]) -- todo story
-  deriving (Eq, Show)
-
 data SpecialOp
   = Await Term
   deriving (Eq, Show)
@@ -42,7 +39,7 @@ data Temporal = ObjectQuery | EpisodeQuery Timestamp
 data Operation
   = Posit ScopedPattern
   | Query Temporal ScopedPattern
-  | Choose' Actor'
+  | Choose' Term (Either [Binding] [ScopedPattern])
   deriving (Eq, Show)
 
 type Story = [Operation]
@@ -159,12 +156,12 @@ stepOperation b p k = case p of
      d <- gets db
      let bs = selectObjects b pat d
      pure $ [StoryRec b' k | b' <- bs]
-   Choose' (User i (Right ps)) -> do
+   Choose' i (Right ps) -> do
      d <- gets db
      let bs = solveQuery d ps
-     pure [StoryRec b $ Choose' (User i (Left bs)) : k]
+     pure [StoryRec b $ Choose' i (Left bs) : k]
    -- noop?
-   Choose' (User _ (Left _)) -> pure [StoryRec b (p:k)]
+   Choose' _ (Left _) -> pure [StoryRec b (p:k)]
 
 data Command
   = Step Int

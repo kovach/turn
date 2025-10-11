@@ -48,10 +48,11 @@ phase = (char '<' *> pure T.Pre) <|>
 
 -- ~foo -- all parts optional
 -- ~[scope]foo[it] |stage| { story }
-momentPattern :: Parser E.TScopedPattern
-momentPattern = do
+momentPattern :: Bool -> Parser E.TScopedPattern
+momentPattern isPosit = do
   mmark <- optional phase
-  let mark = fromMaybe T.Done mmark
+  let defaultMark = if isPosit then T.Pre else T.Fact
+  let mark = fromMaybe defaultMark mmark
   sc <- optional (brackets term)
   p <- pred
   it <- optional (brackets term)
@@ -62,9 +63,9 @@ momentPattern = do
 s :: Parser E.S
 s =  posit <|> single <|> choose <|> sub <|> stop <|> (E.Query <$> query1)
   where
-    single = E.SingleQuery <$> momentPattern <*> (ws *> optional (braces story))
-    posit = E.Posit <$> (char '+' *> momentPattern) <*> (ws *> optional (braces ioExpr))
-    choose = char '?' *> (E.Choose'' <$> (fromMaybe (T.TermLit (T.LitScope [])) <$>
+    single = E.SingleQuery <$> momentPattern False <*> (ws *> optional (braces story))
+    posit = E.Posit <$> (char '+' *> momentPattern True) <*> (ws *> optional (braces ioExpr))
+    choose = char '?' *> (E.Choose' <$> (fromMaybe (T.TermLit (T.LitScope [])) <$>
                              optional (brackets term))
                           <*> parens story)
     sub = E.Sub <$> parens story

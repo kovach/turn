@@ -44,9 +44,12 @@ loadFile f = do
   let defs = assertParse (P.program <* ws) withoutComment
   let (stories) = mapMaybe (toStory) defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
+  stories'' <- mapM convert stories'
   --stories' <- mapM ((StoryRec [B.empty] <$>) . elabStory) stories
   --modify $ \s -> s { stories = stories' }
   liftIO $ mapM_ ppStory stories'
+  liftIO $ print "OKOK"
+  liftIO $ mapM_ print stories''
   --liftIO $ mapM_ (\x -> ppStoryDef x >> putStrLn "") defs
   pure []
   --pure commands

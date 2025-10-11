@@ -36,7 +36,7 @@ valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitSym i) = ValSym i
 valueOfLit (LitScope i) = ValScope i
 
-data Phase = Pre | Active | Done
+data Phase = Pre | Active | Done | Fact
   deriving (Eq, Show, Ord)
 
 data BasicTuple = BasicTuple Pred [Value]
