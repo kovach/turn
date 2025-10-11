@@ -7,9 +7,9 @@ import Control.Monad
 import Control.Monad.State
 import System.IO
 import System.Environment
+import Data.List ( find )
 
 import Types
-import RelVar
 import Binding (Binding)
 import qualified Binding as B
 
@@ -48,6 +48,9 @@ data StoryRec = StoryRec
   { storyContext :: Binding,
     storyBody    :: Story }
   deriving (Show, Eq)
+
+isEmptyStory (StoryRec _ []) = True
+isEmptyStory _ = False
 
 data DbEntry = DbEntry
   { timestamp  :: Timestamp
@@ -121,6 +124,21 @@ insertMoment st parent t = do
   insert parent (addScopeId scopeId $ addStage st $ t)
   pure scopeId
 
+pattern MomentTuple pred par it stage vs = BasicTuple pred (ValScope par : ValScope it : ValInt stage : vs)
+
+insertSuccessor :: MonadState (DbStateRec Db) m => BasicTuple -> m ()
+insertSuccessor (MomentTuple pr pval it stval vs) = do
+  i <- fresh
+  modify $ \s -> s { db = DbEntry i (MomentTuple pr pval it (stval + 1) vs) : db s }
+insertSuccessor _ = error ""
+
+delete :: MonadState (DbStateRec Db) m => Timestamp -> m BasicTuple
+delete ts = do
+  d <- gets db
+  let Just t = find (\t -> timestamp t == ts) d
+  modify $ \dbs -> dbs { db = filter (\t -> timestamp t /= ts) d }
+  pure (entryTuple t)
+
 subTerm :: Binding -> Term -> Value
 subTerm b (TermVar v) =
   case (B.lookup v b) of
@@ -137,7 +155,8 @@ selectMoments = undefined
 selectObjects = undefined
 solveQuery = undefined
 
---stepOperation :: MonadState (DbStateRec Db) m => Binding -> Operation -> Story -> m [StoryRec]
+stepOperation :: MonadState (DbStateRec Db) m =>
+  Binding -> Operation -> Story -> m [StoryRec]
 stepOperation b p k = case p of
    Posit (ScopedPattern par (TermVar itVar) _ p) -> do
      let ValScope parVal = subTerm b par
@@ -170,3 +189,49 @@ data Command
   | Advance Timestamp
   | Exit
   deriving Show
+
+modStories f = modify $ \s -> s { stories = f (stories s) }
+putStories s = modStories (\_ -> s)
+
+notDone :: Monad m => m Bool
+notDone = pure False
+done :: Monad m => m Bool
+done = pure True
+
+step :: MonadState (DbStateRec Db) m => Command -> m Bool
+step (Step n) = do
+  stories <- gets stories
+  case splitAt (n-1) stories of
+    (_, []) -> notDone
+    (pre, StoryRec _ [] : rest) -> putStories (pre <> rest) >> notDone
+    (pre, StoryRec bs (o : os) : rest) -> do
+      srs <- stepOperation bs o os
+      putStories (pre <> srs <> rest)
+      notDone
+
+step (Choose rule choices) = do
+  stories <- gets stories
+  case splitAt (rule-1) stories of
+    (_, []) -> notDone
+    (pre, StoryRec _ (o : os) : rest) ->
+      case o of
+        Choose' _ (Left cs) -> do
+          let bs' = map (\i -> cs !! (i-1)) choices
+          putStories (pre <> [StoryRec b' os | b' <- bs'] <> rest)
+          notDone
+        _ -> error "todo"
+    _ -> notDone -- incorrect
+
+step (Assert numTuples) = do
+  d <- gets db
+  let n = length d
+  if (n /= numTuples) then error $ "expected " <> show numTuples <> " but saw " <> show n <> " in db:\n" <> unlines (map show d)
+                      else notDone
+
+step (Advance ts) = do
+  bt <- delete ts
+  insertSuccessor bt
+  notDone
+step Exit = done
+
+
