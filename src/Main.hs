@@ -1,9 +1,7 @@
 module Main where
 
 import Prelude hiding (Word, lex)
-import REPL
 import ParserCombinator
-import E
 import Parse as P
 import TurnParser
 import qualified TurnMain as TM

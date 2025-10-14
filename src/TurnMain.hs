@@ -10,7 +10,6 @@ import Data.Maybe
 
 import Types
 import qualified Binding as B
-import Join
 import ParserCombinator
 import qualified TurnParser as P
 import Core

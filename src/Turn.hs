@@ -3,7 +3,6 @@ module Turn where
 import Types
 import Binding (Binding)
 import qualified Binding as B
-import RelVar
 import qualified Core as C
 
 data TScopedPattern = TScopedPattern

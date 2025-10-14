@@ -61,4 +61,5 @@ go 42. # construct next turn
 2.
 2.
 assert 15. # now X's turn.
+exit.
 #exit # use this line to exit early

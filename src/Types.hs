@@ -15,13 +15,17 @@ instance Show Pred where
   show (Pred s) = s
   show (ExtPred s) = "@" <> s
 
+data Phase = Pre | Active | Done | Fact
+  deriving (Eq, Show, Ord)
+
 type Sym = String
 type Id = String
+type Episode = Scope
+type Moment = (Episode, Phase)
 type Scope = [Id]
-type Stage = Int
-data Literal = LitInt Int | LitSym Sym | LitScope Scope
+data Literal = LitInt Int | LitSym Sym | LitScope Scope -- todo change
   deriving (Eq, Ord)
-data Value = ValInt Int | ValSym Sym | ValScope Scope | ValPhase Phase
+data Value = ValInt Int | ValSym Sym | ValEpisode Scope | ValMoment Scope Phase
   deriving (Show, Eq, Ord)
 data Term
   = TermVar Var
@@ -34,10 +38,7 @@ data Term
 
 valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitSym i) = ValSym i
-valueOfLit (LitScope i) = ValScope i
-
-data Phase = Pre | Active | Done | Fact
-  deriving (Eq, Show, Ord)
+valueOfLit (LitScope i) = ValEpisode i
 
 data BasicTuple = BasicTuple Pred [Value]
   deriving (Eq, Ord)
@@ -81,12 +82,13 @@ instance PP Phase where
 
 instance PP Pred where
   pp (Pred p) = p
+  pp (ExtPred p) = "@" <> p
 
 instance PP Value where
   pp (ValInt i) = show i
   pp (ValSym i) = "'" <> i
-  pp (ValScope i) = "scope@" <> show i
-  pp (ValPhase i) = pp i
+  pp (ValEpisode i) = "episode:" <> show i
+  pp (ValMoment s i) = show i <> pp (ValEpisode s)
 
 instance PP BasicTuple where
   pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs

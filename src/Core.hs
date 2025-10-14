@@ -89,30 +89,27 @@ instance PP DbEntry where
     show timestamp <> ":" <> pp entryTuple
 
 -- Join stuff --
-addParentScope :: Scope -> BasicTuple -> BasicTuple
-addParentScope s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
+addScope :: Scope -> BasicTuple -> BasicTuple
+addScope s (BasicTuple p vs) = BasicTuple p (ValEpisode s : vs)
 
-addScopeId :: Scope -> BasicTuple -> BasicTuple
-addScopeId s (BasicTuple p vs) = BasicTuple p (ValScope s : vs)
-
-addStage :: Phase -> BasicTuple -> BasicTuple
-addStage s (BasicTuple p vs) = BasicTuple p (ValPhase s : vs)
+addMoment :: Moment -> BasicTuple -> BasicTuple
+addMoment (ep,ph) (BasicTuple p vs) = BasicTuple p (ValMoment ep ph : vs)
 
 -- tuple format:
 -- predicate [ parentScope, ... values ]
 insert :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m ()
 insert sc t = do
   i <- fresh
-  modify $ \s -> s { db = DbEntry i (addParentScope sc t) : db s }
+  modify $ \s -> s { db = DbEntry i (addScope sc t) : db s }
 
 insertMoment :: MonadState (DbStateRec Db) m => Phase -> Scope -> BasicTuple -> m Scope
 insertMoment st parent t = do
   name <- freshMomentId "e"
   let scopeId = name : parent
-  insert parent (addScopeId scopeId $ addStage st $ t)
+  insert parent (addMoment (scopeId, st) $ t)
   pure scopeId
 
-pattern MomentTuple pred par it stage vs = BasicTuple pred (ValScope par : ValScope it : ValPhase stage : vs)
+pattern MomentTuple pred par it st vs = BasicTuple pred (ValEpisode par : ValMoment it st : vs)
 
 phaseSucc :: Phase -> Phase
 phaseSucc Pre  = Active
@@ -148,13 +145,14 @@ pattern ElabMom sc it st p = ScopedPattern (sc) (it) st p
 -- succeeds if term scope is a prefix of value scope
 unifyMomentScope :: Binding -> Term -> Value -> Maybe Binding
 unifyMomentScope b (TermLit (LitScope [])) _ = pure b
-unifyMomentScope b (TermLit (LitScope (v : _))) (ValScope vs) = do
+unifyMomentScope b (TermLit (LitScope (v : _))) (ValEpisode vs) = do
   guard (v `elem` vs)
   pure b
-unifyMomentScope  b (TermVar var) (ValScope vs) =
+-- TODO!
+unifyMomentScope  b (TermVar var) (ValEpisode vs) =
   case B.lookup var b of
-    Just (ValScope (v : _)) -> guard (v `elem` vs) >> pure b
-    Nothing -> pure $ B.extend b var (ValScope vs)
+    Just (ValEpisode (v : _)) -> guard (v `elem` vs) >> pure b
+    Nothing -> pure $ B.extend b var (ValEpisode vs)
     _ -> error "no"
 unifyMomentScope _ _ _ = error "no"
 
@@ -172,13 +170,17 @@ unifyPattern1 b (BasicTuple p' vs) (Pattern p ts) =
     then foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
     else Nothing
 
+--todo
+--unifyMoment :: Binding -> Term -> Value -> Maybe Binding
+--unifyMoment subst = _
+
 unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
 unifyMomPattern b entry (ElabMom sc it st p) =
   case entry of
-    (DbEntry ts (BasicTuple pr (pval : itval : ValPhase stval : vs))) -> do
+    (DbEntry ts (BasicTuple pr (pval : (ValMoment itval stval) : vs))) -> do
       guard (st == Fact || stval == st)
       b0 <- unifyMomentScope b sc pval -- todo
-      b1 <- unifyVal b0 it itval
+      b1 <- unifyVal b0 it (ValEpisode itval)
       b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
       pure $ B.addDependency b2 ts
     _ -> Nothing
@@ -199,9 +201,9 @@ stepOperation :: MonadState (DbStateRec Db) m =>
   Binding -> Operation -> Story -> m [StoryRec]
 stepOperation b p k = case p of
    Posit (ScopedPattern par (TermVar itVar) ph p) -> do
-     let ValScope parVal = subTerm b par
+     let ValEpisode parVal = subTerm b par
      name <- insertMoment ph parVal (substitute b p)
-     let b' = B.extend b itVar (ValScope name)
+     let b' = B.extend b itVar (ValEpisode name)
      pure [StoryRec b' k]
    Posit e -> error $ "bad posit: " <> show e
    Query (EpisodeQuery ts) pat -> do
@@ -291,6 +293,7 @@ step (Advance ts) = do
   bt <- delete ts
   insertSuccessor bt
   notDone
+
 step Exit = done
 
 
