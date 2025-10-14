@@ -20,19 +20,6 @@ data ScopedPattern = ScopedPattern
   , s_pattern :: Pattern }
   deriving (Eq, Show)
 
--- todo move
-data PositNestPattern = PositNestPattern
-  { call_input :: [Pattern]
-  , call_output :: [Pattern] }
-  deriving (Eq, Show)
-
-data QueryNestPattern = QueryNestPattern Story
-  deriving (Eq, Show)
-
-data SpecialOp
-  = Await Term
-  deriving (Eq, Show)
-
 data Temporal = ObjectQuery | EpisodeQuery Timestamp
   deriving (Eq, Show)
 
@@ -234,6 +221,7 @@ stepOperation b p k = case p of
      pure [StoryRec b $ Choose' i (Left bs) : k]
    -- noop?
    Choose' _ (Left _) -> pure [StoryRec b (p:k)]
+   Noop -> pure $ [StoryRec b k]
 
 data Command
   = Step Int

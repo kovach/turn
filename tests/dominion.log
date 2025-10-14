@@ -129,11 +129,12 @@
 
 }.
 
+~gain-name { name N, N card/pile pile/top C, +gain { it C } }.
 
 # name: bandit
 #t: Gain a gold. each other player reveals the top 2 cards of their deck, trashes a revealed Treasure other than Copper, and discards the rest.
 ~activate { it card/name 'bandit,
-  ( 'gold card/pile pile/top C, +gain { it C } ),
+  +gain-name { name 'gold },
   ( you you/them T, +attack { target T } )
 }.
 ~attack { it card/name 'bandit,
