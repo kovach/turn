@@ -6,7 +6,8 @@ import Data.String
 
 type Error = String
 type Var = String
-data Pred = Pred String | ExtPred String
+data Pred = Pred String
+          | ExtPred String -- needed?
   deriving (Eq, Ord)
 
 predHasSlash (Pred s) = '/' `elem` s
@@ -43,8 +44,12 @@ valueOfLit (LitScope i) = ValEpisode i
 data BasicTuple = BasicTuple Pred [Value]
   deriving (Eq, Ord)
 
+tuplePred (BasicTuple p _) = p
+
 data Pattern = Pattern Pred [Term]
   deriving (Show, Eq, Ord)
+
+patternPred (Pattern p _)  = p
 
 type Timestamp = Int
 instance Num Literal where
@@ -87,8 +92,8 @@ instance PP Pred where
 instance PP Value where
   pp (ValInt i) = show i
   pp (ValSym i) = "'" <> i
-  pp (ValEpisode i) = "episode:" <> show i
-  pp (ValMoment s i) = show i <> pp (ValEpisode s)
+  pp (ValEpisode i) = show i
+  pp (ValMoment s i) = pp i <> pp (ValEpisode s)
 
 instance PP BasicTuple where
   pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs

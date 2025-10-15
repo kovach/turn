@@ -1,10 +1,14 @@
 module Main where
 
+import qualified Data.Map as M
+import Data.Map (Map)
+
 import Prelude hiding (Word, lex)
 import ParserCombinator
 import Parse as P
 import TurnParser
 import qualified TurnMain as TM
+import Derive
 
 --b1 = square 20 # lwG 0.05
 

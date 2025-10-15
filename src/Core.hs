@@ -1,5 +1,4 @@
 {-# LANGUAGE PatternSynonyms #-}
-
 module Core where
 
 import Data.Maybe
@@ -12,6 +11,9 @@ import Data.List ( find )
 import Types
 import Binding (Binding)
 import qualified Binding as B
+
+pattern MomentTuple pred par it st vs = BasicTuple pred (ValEpisode par : ValMoment it st : vs)
+pattern BasicPattern p vs <- BasicTuple p (_ : _ : vs)
 
 data ScopedPattern = ScopedPattern
   { s_scope :: Term
@@ -109,8 +111,6 @@ insertMoment st parent t = do
   insert parent (addMoment (scopeId, st) $ t)
   pure scopeId
 
-pattern MomentTuple pred par it st vs = BasicTuple pred (ValEpisode par : ValMoment it st : vs)
-
 phaseSucc :: Phase -> Phase
 phaseSucc Pre  = Active
 phaseSucc Active = Done
@@ -140,8 +140,6 @@ subTerm _ _ = error "todo"
 substitute :: Binding -> Pattern -> BasicTuple
 substitute b (Pattern p ts) = BasicTuple p (map (subTerm b) ts)
 
-pattern ElabMom sc it st p = ScopedPattern (sc) (it) st p
-
 -- succeeds if term scope is a prefix of value scope
 unifyMomentScope :: Binding -> Term -> Value -> Maybe Binding
 unifyMomentScope b (TermLit (LitScope [])) _ = pure b
@@ -164,8 +162,8 @@ unifyVal subst (TermVar var) v =
 unifyVal subst (TermLit l) v = if valueOfLit l == v then Just subst else Nothing
 unifyVal _ t _ = error $ "invalid pattern" <> show t
 
-unifyPattern1 :: Binding -> BasicTuple -> Pattern -> Maybe Binding
-unifyPattern1 b (BasicTuple p' vs) (Pattern p ts) =
+unifyPattern :: Binding -> Pattern -> BasicTuple -> Maybe Binding
+unifyPattern b (Pattern p ts) (BasicTuple p' vs) =
     if p == p' && length vs == length ts
     then foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
     else Nothing
@@ -175,13 +173,13 @@ unifyPattern1 b (BasicTuple p' vs) (Pattern p ts) =
 --unifyMoment subst = _
 
 unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
-unifyMomPattern b entry (ElabMom sc it st p) =
+unifyMomPattern b entry (ScopedPattern sc it st p) =
   case entry of
     (DbEntry ts (BasicTuple pr (pval : (ValMoment itval stval) : vs))) -> do
       guard (st == Fact || stval == st)
       b0 <- unifyMomentScope b sc pval -- todo
       b1 <- unifyVal b0 it (ValEpisode itval)
-      b2 <- unifyPattern1 b1 (BasicTuple pr vs) p
+      b2 <- unifyPattern b1 p (BasicTuple pr vs)
       pure $ B.addDependency b2 ts
     _ -> Nothing
 unifyMomPattern _ _ _ = error "unelab"
@@ -194,8 +192,6 @@ selectMoments b ts p = mapMaybe $ \e ->
 
 selectObjects :: Binding -> ScopedPattern -> Db -> [Binding]
 selectObjects b p = mapMaybe $ \e -> unifyMomPattern b e p
-
-solveQuery = undefined
 
 stepOperation :: MonadState (DbStateRec Db) m =>
   Binding -> Operation -> Story -> m [StoryRec]
@@ -217,10 +213,10 @@ stepOperation b p k = case p of
      d <- gets db
      let bs = selectObjects b pat d
      pure $ [StoryRec b' k | b' <- bs]
-   Choose' i (Right ps) -> do
-     d <- gets db
-     let bs = solveQuery d ps
-     pure [StoryRec b $ Choose' i (Left bs) : k]
+   --Choose' i (Right ps) -> do
+   --  d <- gets db
+   --  let bs = solveQuery d ps
+   --  pure [StoryRec b $ Choose' i (Left bs) : k]
    -- noop?
    Choose' _ (Left _) -> pure [StoryRec b (p:k)]
    Noop -> pure $ [StoryRec b k]
