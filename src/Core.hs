@@ -140,6 +140,7 @@ subTerm b (TermFn f args) =
 subTerm _ _ = error "todo"
 
 evalFn "add" [a,b] = a <> b
+evalFn "mul" [a,b] = a `valMul` b
 evalFn x _ = error $ "undefined fn: " <> x
 
 substitute :: Binding -> Pattern -> BasicTuple

@@ -38,16 +38,20 @@ main :: IO ()
 --main = P.testFromFile
 --main = TM.main1
 main = do
+  hSetBuffering stdin NoBuffering
   r <- TP.parseFile TP.rules "tests/a.rules"
   let s = initRules $ ofRules r
   --let s1 = addAtom (BasicTuple "p" [1]) s
-  go s
+  go [s]
 
-go s = do
-  let s' = step s
-  ppp s'
-  _ <- getLine
-  go s'
+go [] = pure ()
+go now@(s:history) = do
+  ppp s
+  c <- getChar
+  case c of
+    'j' -> go (step s:now)
+    'k' -> go (history)
+    _ -> go now
 
 chk = do
   r <- TP.parseFile TP.rules "tests/a.rules"

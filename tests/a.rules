@@ -1,9 +1,21 @@
--- place 3 1, place 1 1, place 2 1, adj 1 2 1, adj 2 3 1.
+--
+place 1 1,
+place 2 1,
+place 3 1,
+place 4 1,
+place 5 1,
+place 6 1,
+
+adj 1 2 1,
+adj 2 3 1,
+adj 2 4 1,
+adj 3 4 1,
+adj 3 6 1.
 
 place X _
 --
-distance X X 0.
+distance X X %0.
 
 adj X Y _, distance Y Z D
 ----
-distance X Z @add(D, 1).
+distance X Z @mul(D, %1).

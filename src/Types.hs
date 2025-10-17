@@ -66,6 +66,8 @@ instance Num Literal where
   fromInteger = LitInt . fromIntegral
 instance Num Value where
   fromInteger = ValInt . fromIntegral
+  a+b = a<>b
+  a*b = valMul a b
 instance Num Term where
   fromInteger = TermLit . fromIntegral
 
@@ -73,6 +75,9 @@ instance Semigroup Value where
   (ValInt i) <> (ValInt j) = ValInt (i+j)
   (ValMin i) <> (ValMin j) = ValMin (min i j)
   _ <> _ = error "todo"
+
+valMul (ValInt i) (ValInt j) = ValMin (i*j)
+valMul (ValMin i) (ValMin j) = ValMin (i+j)
 
 instance IsString Pred where
   fromString = Pred
