@@ -8,25 +8,29 @@ import qualified Types as T
 import qualified Core as C
 import qualified Turn as E
 import qualified Binding as B
+import qualified Derive2 as D
 
 pred :: Parser T.Pred
 pred = (T.Pred <$> predicate) <|> (char '@' *> (T.ExtPred <$> predicate))
 
 -- X | pred
 term :: Parser T.Term
-term = v <|> p <|> pp <|> n <|> sym <|> tq
+term = v <|> fn <|> pp <|> lit <|> tq <|> p
   where
     v = (T.TermVar <$> variable)
     p = (T.TermPred <$> pred)
     pp = (T.TermPosPred <$> (char '+' *>pred))
     tq = parens $ T.TermQuery <$> query
-    n = (T.TermLit . T.LitInt <$> nat)
-    sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
+    lit = T.TermLit . T.litOfValue <$> value
+    fn = T.TermFn <$> (char '@' *> identifier <* char '(') <*> (commaSep term <* char ')')
+    --n = (T.TermLit . T.LitInt <$> nat)
+    --sym = char '\'' *> (T.TermLit . T.LitSym <$> identifier)
 
 value :: Parser T.Value
-value = i <|> sym
+value = i <|> mi <|> sym
   where
     i = T.ValInt <$> nat
+    mi = char '%' *> (T.ValMin <$> nat)
     sym = char '\'' *> (T.ValSym <$> identifier)
 
 -- pred X Y
@@ -67,8 +71,8 @@ momentPattern isPosit = do
   pure $ E.TScopedPattern sc it mark (T.Pattern p ts)
 
 -- [T]foo[It] X
-s :: Parser E.S
-s =  posit <|> single <|> choose <|> sub <|> stop <|> (E.Query <$> query1)
+stmt :: Parser E.S
+stmt =  posit <|> single <|> choose <|> sub <|> stop <|> (E.Query <$> query1)
   where
     single = E.SingleQuery <$> momentPattern False <*> (ws *> optional (braces story))
     posit = E.Posit <$> (char '+' *> momentPattern True) <*> (ws *> optional (braces ioExpr))
@@ -78,11 +82,19 @@ s =  posit <|> single <|> choose <|> sub <|> stop <|> (E.Query <$> query1)
     sub = E.Sub <$> parens story
     stop = E.Stop <$> (string "@stop" *> ws *> optional term)
 
-story = commaSep' s
-story1 = commaSep1' s
+story = commaSep' stmt
+story1 = commaSep1' stmt
 
 sad :: Parser String
 sad = brackets $ many $ charMatch "sad-def-char" (/= ']')
+
+rule :: Parser D.Rule
+rule = D.Rule <$>
+  (ws *> patterns) <*>
+  (ws *> (string "--" *> many (char '-')) *> ws *>
+    patterns)
+
+rules = many (ws *> rule <* ws <* char '.') <* ws
 
 program :: Parser [E.Definition]
 program = many (ws *> (a <|> b) <* ws <* char '.')
@@ -109,3 +121,7 @@ inputFile = do
   _ <- ws *> string "---" <* ws
   c <- sepByTrailing (char '.' <* ws) command
   pure (p, c)
+
+parseFile p fn = do
+  f <- readFile fn
+  pure $ assertParse p f

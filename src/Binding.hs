@@ -8,9 +8,8 @@ import Types
 
 data Binding = Binding
   { mapping :: [(Var, Value)]
-  , dependencies :: [Timestamp]
-  }
-  deriving (Eq, Ord)
+  , dependencies :: [Timestamp] }
+  deriving (Show, Eq, Ord)
 
 empty :: Binding
 empty = Binding [] []
@@ -29,8 +28,8 @@ addDependency (Binding b ds) d = Binding b (d : ds)
 refers :: Timestamp -> Binding -> Bool
 refers ts (Binding _ ds) = ts `elem` ds
 
-instance Show Binding where
-  show (Binding bs _) = unwords $
+instance PP Binding where
+  pp (Binding bs _) = unwords $
     ["{"]
     <> map (\(k, v) -> k <> ": " <> show v) (reverse bs)
     <> ["}"]

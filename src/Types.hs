@@ -24,9 +24,11 @@ type Id = String
 type Episode = Scope
 type Moment = (Episode, Phase)
 type Scope = [Id]
-data Literal = LitInt Int | LitSym Sym | LitScope Scope -- todo change
-  deriving (Eq, Ord)
-data Value = ValInt Int | ValSym Sym | ValEpisode Scope | ValMoment Scope Phase
+data Literal = LitInt Int | LitMin Int | LitSym Sym | LitScope Scope -- todo change
+  deriving (Show, Eq, Ord)
+data Value = ValInt Int
+           | ValMin Int
+           | ValSym Sym | ValEpisode Scope | ValMoment Scope Phase
   deriving (Show, Eq, Ord)
 data Term
   = TermVar Var
@@ -38,8 +40,14 @@ data Term
   deriving (Show, Eq, Ord)
 
 valueOfLit (LitInt i) = ValInt i
+valueOfLit (LitMin i) = ValMin i
 valueOfLit (LitSym i) = ValSym i
 valueOfLit (LitScope i) = ValEpisode i
+
+litOfValue (ValInt i) = LitInt i
+litOfValue (ValMin i) = LitMin i
+litOfValue (ValSym i) = LitSym i
+litOfValue (ValEpisode i) = LitScope i
 
 data BasicTuple = BasicTuple Pred [Value]
   deriving (Eq, Ord)
@@ -51,6 +59,8 @@ data Pattern = Pattern Pred [Term]
 
 patternPred (Pattern p _)  = p
 
+rootScopeTerm = TermLit (LitScope [])
+
 type Timestamp = Int
 instance Num Literal where
   fromInteger = LitInt . fromIntegral
@@ -58,6 +68,11 @@ instance Num Value where
   fromInteger = ValInt . fromIntegral
 instance Num Term where
   fromInteger = TermLit . fromIntegral
+
+instance Semigroup Value where
+  (ValInt i) <> (ValInt j) = ValInt (i+j)
+  (ValMin i) <> (ValMin j) = ValMin (min i j)
+  _ <> _ = error "todo"
 
 instance IsString Pred where
   fromString = Pred
@@ -71,10 +86,8 @@ pwrap x = "(" <> x <> ")"
 instance Show BasicTuple where
   show (BasicTuple p ts) = pwrap $ show p <> " " <> unwords (map show ts)
 
-instance Show Literal where
-  show (LitInt i) = show i
-  show (LitSym s) = show s
-  show (LitScope s) = show s
+instance PP Literal where
+  pp = pp . valueOfLit
 
 class PP a where
   pp :: a -> String
@@ -91,6 +104,7 @@ instance PP Pred where
 
 instance PP Value where
   pp (ValInt i) = show i
+  pp (ValMin i) = "%" <> show i
   pp (ValSym i) = "'" <> i
   pp (ValEpisode i) = show i
   pp (ValMoment s i) = pp i <> pp (ValEpisode s)
@@ -98,4 +112,8 @@ instance PP Value where
 instance PP BasicTuple where
   pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs
 
-rootScopeTerm = TermLit (LitScope [])
+instance (PP a, PP b) => PP (a, b) where
+  pp (a,b) = "(" <> pp a <> ", " <> pp b <> ")"
+
+instance PP Int where
+  pp  = show

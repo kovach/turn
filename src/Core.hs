@@ -135,7 +135,12 @@ subTerm b (TermVar v) =
     Nothing -> error $ "missing key: " <> v
     Just x -> x
 subTerm _ (TermLit l) = valueOfLit l
+subTerm b (TermFn f args) =
+  evalFn f $ map (subTerm b) args
 subTerm _ _ = error "todo"
+
+evalFn "add" [a,b] = a <> b
+evalFn x _ = error $ "undefined fn: " <> x
 
 substitute :: Binding -> Pattern -> BasicTuple
 substitute b (Pattern p ts) = BasicTuple p (map (subTerm b) ts)
@@ -163,10 +168,17 @@ unifyVal subst (TermLit l) v = if valueOfLit l == v then Just subst else Nothing
 unifyVal _ t _ = error $ "invalid pattern" <> show t
 
 unifyPattern :: Binding -> Pattern -> BasicTuple -> Maybe Binding
-unifyPattern b (Pattern p ts) (BasicTuple p' vs) =
-    if p == p' && length vs == length ts
-    then foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
-    else Nothing
+unifyPattern b (Pattern p ts) (BasicTuple p' vs) = do
+    guard $ p == p' && length vs == length ts
+    foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
+
+type DepBinding = ([BasicTuple], Binding)
+
+unifyPattern' :: DepBinding -> Pattern -> BasicTuple -> Maybe DepBinding
+unifyPattern' (deps, b) (Pattern p ts) tup@(BasicTuple p' vs) = do
+    guard $ p == p' && length vs == length ts
+    b' <- foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
+    pure (tup : deps, b')
 
 --todo
 --unifyMoment :: Binding -> Term -> Value -> Maybe Binding

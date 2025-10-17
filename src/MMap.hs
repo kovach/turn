@@ -3,10 +3,11 @@ module MMap where
 import qualified Data.Map as M
 
 newtype Map k v = Map (M.Map k v)
+  deriving (Show, Eq, Ord)
 
 insertM :: (Ord k, Semigroup v) => M.Map k v -> k -> v -> M.Map k v
 insertM m k v = M.alter (\case
-  Nothing -> mempty
+  Nothing -> Just v
   Just v' -> Just $ v' <> v) k m
 
 instance (Ord k, Semigroup v) => Semigroup (Map k v) where
@@ -18,6 +19,11 @@ lookup k (Map m) = M.lookup k m
 keys (Map m) = M.keys m
 mapWithKey f (Map m) = M.mapWithKey f m
 foldlWithKey' f a (Map m) = M.foldlWithKey' f a m
+empty = Map M.empty
+singleton k v = Map $ M.singleton k v
+null (Map m) = M.null m
 
-fromList :: Ord k => [(k,v)] -> Map k v
-fromList = Map . M.fromList
+fromList :: (Ord k, Semigroup v) => [(k,v)] -> Map k v
+fromList = Map . foldl' (\m (k,v) -> insertM m k v) M.empty
+
+toList (Map m) = M.toList m

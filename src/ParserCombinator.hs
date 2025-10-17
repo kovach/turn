@@ -1,15 +1,13 @@
 -- reminding myself how parser combinators work
 module ParserCombinator where
 
-import Types
-
 import Prelude hiding ( sequence )
 import Data.List
 import Data.Char
 import Data.Maybe (fromMaybe)
 import Control.Monad.Except hiding ( sequence )
 
-newtype Parser a = Parser {unParser :: String -> Either Error (a, String)}
+newtype Parser a = Parser {unParser :: String -> Either String (a, String)}
 
 fullParse :: Show a => Parser a -> String -> Either String a
 fullParse x s =
@@ -149,7 +147,3 @@ pipes x = char '|' *> ws *> x <* ws <* char '|'
 identifier = (singleton <$> idChar) <> many idChar
 predicate = (singleton <$> lower) <> many idChar
 variable = (singleton <$> (upper <|> char '?' <|> char '_')) <> many idChar
-
-test1 = do
-  print $ unParser predicate "foo/bar"
-  print $ unParser predicate "foo->bar"

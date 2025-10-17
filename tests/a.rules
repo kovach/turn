@@ -1,0 +1,9 @@
+-- place 3 1, place 1 1, place 2 1, adj 1 2 1, adj 2 3 1.
+
+place X _
+--
+distance X X 0.
+
+adj X Y _, distance Y Z D
+----
+distance X Z @add(D, 1).
