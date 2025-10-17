@@ -34,8 +34,17 @@ value = i <|> mi <|> sym
     sym = char '\'' *> (T.ValSym <$> identifier)
 
 -- pred X Y
+corePattern :: Parser T.CorePattern
+corePattern = T.CorePattern <$> pred <*> (many (ws1 *> term))
+
+corePatterns :: Parser [T.CorePattern]
+corePatterns = commaSep corePattern
+
 pattern :: Parser T.Pattern
-pattern = T.Pattern <$> pred <*> (many (ws1 *> term))
+pattern = general <|> bool
+  where
+    general = T.Pattern <$> corePattern <*> (ws *> string "->" *> ws *> term)
+    bool = T.Pattern <$> corePattern <*> (pure (T.TermLit (T.LitBool True)))
 
 patterns :: Parser [T.Pattern]
 patterns = commaSep pattern
@@ -68,7 +77,7 @@ momentPattern isPosit = do
   p <- pred
   it <- optional (brackets term)
   ts <- many (ws1 *> term)
-  pure $ E.TScopedPattern sc it mark (T.Pattern p ts)
+  pure $ E.TScopedPattern sc it mark (T.CorePattern p ts)
 
 -- [T]foo[It] X
 stmt :: Parser E.S

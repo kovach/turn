@@ -18,16 +18,12 @@ import qualified Binding as B
 import Core hiding (step)
 
 -- Types --
-type Tuple        = BasicTuple
-type Core         = Tuple
 type WT           = Tuple -- with weight; aggregated
-type WT'          = (Core, Value)
 
-type QueryPattern = [Pattern]
-type QueryResult  = [Pattern]
-data Rule         = Rule QueryPattern QueryResult
+type Patterns  = [Pattern]
+data Rule         = Rule Patterns Patterns
   deriving (Eq, Ord, Show)
-type RuleZipper   = (QueryPattern, Pattern, QueryPattern)
+type RuleZipper   = (Patterns, Pattern, Patterns)
 type RulePosition = (Rule, Int) -- int refers to position in output for rules with multiple results
 
 type Atom         = (Binding, RulePosition) -- rather than a multiset of tuples, we build a set of tuples with these identities attached
@@ -42,7 +38,7 @@ type Matches      = Set Act
 
 data Struct = Struct
   { matches :: Matches
-  , seen :: Set WT'
+  , seen :: Set WT
   , rules :: [Rule] }
   deriving (Eq, Show)
 
@@ -53,14 +49,14 @@ TODO: update this
 operation summary:
   applyRules :: [Rule] -> WT -> DbFn -> Matches
   reduce :: Matches -> Core -> Value
-  [x] fixMatches :: WT -> Matches -> Matches
+  fixMatches :: WT -> Matches -> Matches
   step :: Struct -> Struct
 -}
 
-unitTuple = BasicTuple "" []
+termOfValue = TermLit . litOfValue
 
 toMatch :: Tuple -> Act
-toMatch (BasicTuple p vs) = Act [] B.empty (Rule [] [Pattern p (map (TermLit . litOfValue) vs)], 0)
+toMatch (Tuple (Core p vs) w) = Act [] B.empty (Rule [] [Pattern (CorePattern p (map (TermLit . litOfValue) vs)) (termOfValue w)], 0)
 
 toAtom (Act _ b p) = (b, p)
 toAtoms :: Matches -> Atoms
@@ -71,17 +67,8 @@ ofRules = Struct S.empty S.empty
 
 type DbFn = Pred -> [Tuple]
 
-toTuple :: (Core, Value) -> WT
-toTuple (BasicTuple pred vs, w) = BasicTuple pred (vs <> [w])
-
-ofTuple :: WT -> (Core, Value)
-ofTuple (BasicTuple pred vs') = (BasicTuple pred vs, w)
-  where
-    vs = init vs'
-    w = last vs'
-
-core = fst . ofTuple
-weight = snd . ofTuple
+core (Tuple c _) = c
+weight (Tuple _ w) = w
 
 positions :: Rule -> [RulePosition]
 positions rule@(Rule _ r) = [ (rule, i) | i <- [0 .. length r - 1] ]
@@ -94,10 +81,9 @@ initRules s@Struct{rules} = s { matches = matches', rules = rules' }
     matches' = S.fromList $ concatMap matchInitializer initializers
     isInit (Rule l _) = null l
 
-applyRules :: [Rule] -> WT' -> DbFn -> Matches
-applyRules rules t' db = S.fromList $ concatMap go rules
+applyRules :: [Rule] -> WT -> DbFn -> Matches
+applyRules rules t db = S.fromList $ concatMap go rules
   where
-    t = toTuple t'
     go :: Rule -> [Act]
     go rule@(Rule l _) = do
       (deps, b) <- (solveQuery' db l t :: [([WT], Binding)])
@@ -105,8 +91,8 @@ applyRules rules t' db = S.fromList $ concatMap go rules
       pos <- positions rule
       pure $ Act deps b pos
 
-evalAtom :: Atom -> (Core, Value)
-evalAtom (b, (Rule _ r, i)) = ofTuple $ substitute b (r !! i)
+evalAtom :: Atom -> Tuple
+evalAtom (b, (Rule _ r, i)) = substitute' b (r !! i)
 
 reduce :: Matches -> Core -> Value
 reduce matches c = w
@@ -115,45 +101,48 @@ reduce matches c = w
       & toAtoms  -- *must* do this before list conversion; set contains duplicates
       & S.toList
       & map evalAtom
-      & filter ((== c) . fst)
-      & map snd
+      & filter ((== c) . core)
+      & map weight
       & foldl' (<>) 0
+
+toTuple = uncurry Tuple
+ofTuple (Tuple c w) = (c, w)
 
 reduceAll :: Matches -> Map Core Value
 reduceAll matches = matches
   & toAtoms
   & S.toList
   & map evalAtom
+  & map ofTuple
   & M.fromList    -- aggregates
 
 dbOf :: Matches -> DbFn
 dbOf m =
   let ts = M.toList . reduceAll $ m
-   in \k -> map toTuple . filter ((== k) . tuplePred . fst) $ ts
+   in \k -> map toTuple . filter ((== k) . corePred . fst) $ ts
 
-fixMatches :: WT' -> Matches -> Matches
-fixMatches (ct, wt) = S.filter ok
+fixMatches :: WT -> Matches -> Matches
+fixMatches (Tuple ct wt) = S.filter ok
   where
     ok (Act ts _ _) = not $ any (\(c, w) -> c == ct && w /= wt) (map ofTuple ts)
-    -- ok (t', _) = let (c, w) = ofTuple t' in c /= ct || w == wt
 
 step :: Struct -> Struct
-step s = s
+step s@Struct{ rules, matches } = s
     { matches = matches2
     , seen = seen s <> S.fromList pairs }
   where
-    matches1 = foldl' (flip fixMatches) (matches s) pairs
-    --db = dbOf matches1
+    matches1 = foldl' (flip fixMatches) matches pairs
     -- TODO: this is not obviously correct
-    matches2 = foldl' (\m t -> m <> applyRules (rules s) t (dbOf m)) matches1 pairs
-    pairs = s
-      & matches
+    matches2 = foldl' (\m t -> m <> applyRules rules t (dbOf m)) matches1 pairs
+    pairs =
+      matches
       & reduceAll
       & M.toList
+      & map toTuple
       & filter (not . (`elem` (seen s)))
 
 -- external interface to add Tuple as an Atom
-addAtom :: BasicTuple -> Struct -> Struct
+addAtom :: Tuple -> Struct -> Struct
 addAtom t s = s { matches = S.insert (toMatch t) (matches s) }
 
 -- Query Logic --
@@ -167,15 +156,15 @@ findZippers pred ps0 = go [] ps0
 -- seminaive evaluation
 -- query = pre <> [target] <> post
 -- join old tuples against pre; only the new tuple against target; old and new against post
-solveQueryZ' :: Tuple -> (Pred -> [BasicTuple]) -> Binding -> RuleZipper -> [DepBinding]
+solveQueryZ' :: Tuple -> (Pred -> [Tuple]) -> Binding -> RuleZipper -> [DepBinding]
 solveQueryZ' t db b0 (pre, target, post) = result
   where
     newPred = tuplePred t
     result = [([], b0)] & fold joinOld pre & concatMap fixF & fold joinNew post
 
-    joinOld b p@(Pattern pred _) = mapMaybe (unifyPattern' b p) (db pred)
-    fixF b = maybeToList $ unifyPattern' b target t
-    joinNew b p@(Pattern pred _) | pred == newPred = mapMaybe (unifyPattern' b p) (t : db pred)
+    joinOld b p = mapMaybe (unifyPattern b p) (db $ patternPred p)
+    fixF b = maybeToList $ unifyPattern b target t
+    joinNew b p@(Pattern (CorePattern pred _) _) | pred == newPred = mapMaybe (unifyPattern b p) (t : db pred)
     joinNew b p = joinOld b p
 
     fold f  = flip $ foldl' (fix f)
@@ -183,7 +172,7 @@ solveQueryZ' t db b0 (pre, target, post) = result
       b <- bs
       f b p
 
-solveQuery' :: DbFn -> QueryPattern -> Tuple -> [DepBinding]
+solveQuery' :: DbFn -> Patterns -> Tuple -> [DepBinding]
 solveQuery' db p t =
   findZippers (tuplePred t) p
   & concatMap (solveQueryZ' t db B.empty)
@@ -199,8 +188,9 @@ instance PP Struct where
 
 -- TODO:
 -- fix comment
--- ? normalize matches
 -- handle guarded negation
 --   syntax, "zero" across monoids
 -- unify the databases
 --   boolean aggregate
+-- local evaluation
+-- ? derive episodes

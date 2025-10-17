@@ -24,14 +24,20 @@ type Id = String
 type Episode = Scope
 type Moment = (Episode, Phase)
 type Scope = [Id]
-data Literal = LitInt Int | LitMin Int | LitSym Sym | LitScope Scope -- todo change
+
+data Literal
+  = LitBool Bool | LitInt Int | LitMin Int
+  | LitSym Sym | LitScope Scope
   deriving (Show, Eq, Ord)
+
 data Value = ValInt Int
            | ValMin Int
+           | ValBool Bool
            -- | ValLast Value
            -- | ValMin Value
            | ValSym Sym | ValEpisode Scope | ValMoment Scope Phase
   deriving (Show, Eq, Ord)
+
 data Term
   = TermVar Var
   | TermLit Literal
@@ -41,29 +47,47 @@ data Term
   | TermFn Sym [Term]
   deriving (Show, Eq, Ord)
 
+-- TODO embed lit in value
 valueOfLit (LitInt i) = ValInt i
+valueOfLit (LitBool i) = ValBool i
 valueOfLit (LitMin i) = ValMin i
 valueOfLit (LitSym i) = ValSym i
 valueOfLit (LitScope i) = ValEpisode i
 
+litOfValue (ValBool i) = LitBool i
 litOfValue (ValInt i) = LitInt i
 litOfValue (ValMin i) = LitMin i
 litOfValue (ValSym i) = LitSym i
 litOfValue (ValEpisode i) = LitScope i
 
-data BasicTuple = BasicTuple Pred [Value]
-  deriving (Eq, Ord)
-
-tuplePred (BasicTuple p _) = p
-
-data Pattern = Pattern Pred [Term]
+data Core = Core Pred [Value]
   deriving (Show, Eq, Ord)
 
-patternPred (Pattern p _)  = p
+data Tuple = Tuple Core Value
+  deriving (Show, Eq, Ord)
+
+boolean :: Core -> Tuple
+boolean c = Tuple c (ValBool True)
+
+--data BasicTuple = BasicTuple Pred [Value]
+--  deriving (Eq, Ord)
+
+type Timestamp = Int
+
+tuplePred (Tuple (Core p _) _) = p
+tuplePred (Tuple (Core p _) _) = p
+corePred (Core p _) = p
+
+data CorePattern = CorePattern Pred [Term]
+  deriving (Show, Eq, Ord)
+
+data Pattern = Pattern CorePattern Term
+  deriving (Show, Eq, Ord)
+
+patternPred (Pattern (CorePattern p _) _)  = p
 
 rootScopeTerm = TermLit (LitScope [])
 
-type Timestamp = Int
 instance Num Literal where
   fromInteger = LitInt . fromIntegral
 instance Num Value where
@@ -90,8 +114,8 @@ instance IsString Term where
 
 pwrap x = "(" <> x <> ")"
 
-instance Show BasicTuple where
-  show (BasicTuple p ts) = pwrap $ show p <> " " <> unwords (map show ts)
+-- instance Show Tuple where
+--   show (Tuple p ts) = pwrap $ show p <> " " <> unwords (map show ts)
 
 instance PP Literal where
   pp = pp . valueOfLit
@@ -116,8 +140,8 @@ instance PP Value where
   pp (ValEpisode i) = show i
   pp (ValMoment s i) = pp i <> pp (ValEpisode s)
 
-instance PP BasicTuple where
-  pp (BasicTuple p vs) = pwrap $ unwords $ pp p : map pp vs
+instance PP Tuple where
+  pp (Tuple (Core p vs) w) = (pwrap $ unwords $ pp p : map pp vs) <> ":" <> show w
 
 instance (PP a, PP b) => PP (a, b) where
   pp (a,b) = "(" <> pp a <> ", " <> pp b <> ")"

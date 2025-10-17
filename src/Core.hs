@@ -12,14 +12,13 @@ import Types
 import Binding (Binding)
 import qualified Binding as B
 
-pattern MomentTuple pred par it st vs = BasicTuple pred (ValEpisode par : ValMoment it st : vs)
-pattern BasicPattern p vs <- BasicTuple p (_ : _ : vs)
+pattern MomentTuple pred par it st vs = Tuple (Core pred (ValEpisode par : ValMoment it st : vs)) (ValBool True)
 
 data ScopedPattern = ScopedPattern
   { s_scope :: Term
   , s_id :: Term
   , s_stage :: Phase
-  , s_pattern :: Pattern }
+  , s_pattern :: CorePattern }
   deriving (Eq, Show)
 
 data Temporal = ObjectQuery | EpisodeQuery Timestamp
@@ -39,12 +38,9 @@ data StoryRec = StoryRec
     storyBody    :: Story }
   deriving (Show, Eq)
 
-isEmptyStory (StoryRec _ []) = True
-isEmptyStory _ = False
-
 data DbEntry = DbEntry
   { timestamp  :: Timestamp
-  , entryTuple :: BasicTuple }
+  , entryTuple :: Tuple }
   deriving (Show, Eq)
 
 type Db = [DbEntry]
@@ -56,6 +52,9 @@ data DbStateRec db = DbStateRec
   deriving (Eq)
 
 ---------------------
+
+isEmptyStory (StoryRec _ []) = True
+isEmptyStory _ = False
 
 blocksMoment :: StoryRec -> Timestamp -> Bool
 blocksMoment StoryRec{storyContext} ts =
@@ -91,20 +90,20 @@ instance PP DbEntry where
     show timestamp <> ":" <> pp entryTuple
 
 -- Join stuff --
-addScope :: Scope -> BasicTuple -> BasicTuple
-addScope s (BasicTuple p vs) = BasicTuple p (ValEpisode s : vs)
+addScope :: Scope -> Core -> Core
+addScope s (Core p vs) = Core p (ValEpisode s : vs)
 
-addMoment :: Moment -> BasicTuple -> BasicTuple
-addMoment (ep,ph) (BasicTuple p vs) = BasicTuple p (ValMoment ep ph : vs)
+addMoment :: Moment -> Core -> Core
+addMoment (ep,ph) (Core p vs) = Core p (ValMoment ep ph : vs)
 
 -- tuple format:
 -- predicate [ parentScope, ... values ]
-insert :: MonadState (DbStateRec Db) m => Scope -> BasicTuple -> m ()
+insert :: MonadState (DbStateRec Db) m => Scope -> Core -> m ()
 insert sc t = do
   i <- fresh
-  modify $ \s -> s { db = DbEntry i (addScope sc t) : db s }
+  modify $ \s -> s { db = DbEntry i (boolean $ addScope sc t) : db s }
 
-insertMoment :: MonadState (DbStateRec Db) m => Phase -> Scope -> BasicTuple -> m Scope
+insertMoment :: MonadState (DbStateRec Db) m => Phase -> Scope -> Core -> m Scope
 insertMoment st parent t = do
   name <- freshMomentId "e"
   let scopeId = name : parent
@@ -116,13 +115,13 @@ phaseSucc Pre  = Active
 phaseSucc Active = Done
 phaseSucc _ = error ""
 
-insertSuccessor :: MonadState (DbStateRec Db) m => BasicTuple -> m ()
+insertSuccessor :: MonadState (DbStateRec Db) m => Tuple -> m ()
 insertSuccessor (MomentTuple pr pval it stval vs) = do
   i <- fresh
   modify $ \s -> s { db = DbEntry i (MomentTuple pr pval it (phaseSucc stval) vs) : db s }
 insertSuccessor e = error $ show e
 
-delete :: MonadState (DbStateRec Db) m => Timestamp -> m BasicTuple
+delete :: MonadState (DbStateRec Db) m => Timestamp -> m Tuple
 delete ts = do
   d <- gets db
   let Just t = find (\t -> timestamp t == ts) d
@@ -143,8 +142,12 @@ evalFn "add" [a,b] = a <> b
 evalFn "mul" [a,b] = a `valMul` b
 evalFn x _ = error $ "undefined fn: " <> x
 
-substitute :: Binding -> Pattern -> BasicTuple
-substitute b (Pattern p ts) = BasicTuple p (map (subTerm b) ts)
+-- TODO names
+substitute :: Binding -> CorePattern -> Core
+substitute b (CorePattern p ts) = Core p (map (subTerm b) ts)
+
+substitute' :: Binding -> Pattern -> Tuple
+substitute' b (Pattern core w) = Tuple (substitute b core) (subTerm b w)
 
 -- succeeds if term scope is a prefix of value scope
 unifyMomentScope :: Binding -> Term -> Value -> Maybe Binding
@@ -169,27 +172,34 @@ unifyVal subst (TermVar var) v =
 unifyVal subst (TermLit l) v = if valueOfLit l == v then Just subst else Nothing
 unifyVal _ t _ = error $ "invalid pattern" <> show t
 
-unifyPattern :: Binding -> Pattern -> BasicTuple -> Maybe Binding
-unifyPattern b (Pattern p ts) (BasicTuple p' vs) = do
+unifyCorePattern :: Binding -> CorePattern -> Core -> Maybe Binding
+unifyCorePattern b (CorePattern p ts) (Core p' vs) = do
     guard $ p == p' && length vs == length ts
     foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
 
-type DepBinding = ([BasicTuple], Binding)
+type DepBinding = ([Tuple], Binding)
 
-unifyPattern' :: DepBinding -> Pattern -> BasicTuple -> Maybe DepBinding
-unifyPattern' (deps, b) (Pattern p ts) tup@(BasicTuple p' vs) = do
-    guard $ p == p' && length vs == length ts
-    b' <- foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
+unifyCorePattern' :: DepBinding -> CorePattern -> Tuple -> Maybe DepBinding
+unifyCorePattern' (deps, b) pat tup@(Tuple core _) = do
+    b' <- unifyCorePattern b pat core
     pure (tup : deps, b')
+
+unifyPattern :: DepBinding -> Pattern -> Tuple -> Maybe DepBinding
+unifyPattern (deps, b0) (Pattern pat w) tup@(Tuple core wv) = do
+    b1 <- unifyCorePattern b0 pat core
+    b2 <- unifyVal b1 w wv
+    pure (tup : deps, b2)
 
 unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
 unifyMomPattern b entry (ScopedPattern sc it st p) =
   case entry of
-    (DbEntry ts (BasicTuple pr (pval : (ValMoment itval stval) : vs))) -> do
+    (DbEntry ts (MomentTuple pr par itval stval vs)) -> do
+      let pval = ValEpisode par
+    -- (DbEntry ts (BasicTuple pr (pval : (ValMoment itval stval) : vs))) -> do
       guard (st == Fact || stval == st)
       b0 <- unifyMomentScope b sc pval -- todo
       b1 <- unifyVal b0 it (ValEpisode itval)
-      b2 <- unifyPattern b1 p (BasicTuple pr vs)
+      b2 <- unifyCorePattern b1 p (Core pr vs)
       pure $ B.addDependency b2 ts
     _ -> Nothing
 unifyMomPattern _ _ _ = error "unelab"
@@ -223,6 +233,7 @@ stepOperation b p k = case p of
      d <- gets db
      let bs = selectObjects b pat d
      pure $ [StoryRec b' k | b' <- bs]
+   Choose' _ (Right _) -> error "todo"
    --Choose' i (Right ps) -> do
    --  d <- gets db
    --  let bs = solveQuery d ps
@@ -301,5 +312,3 @@ step (Advance ts) = do
   notDone
 
 step Exit = done
-
-

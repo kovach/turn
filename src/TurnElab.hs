@@ -108,9 +108,9 @@ ofAtoms :: [P.Atom Term] -> Story
 ofAtoms = map ok
   where
     ok (P.Atom (Pred ('+':p)) ts) =
-      Posit (TScopedPattern Nothing Nothing Pre (Pattern (Pred p) (map fix ts))) Nothing
+      Posit (TScopedPattern Nothing Nothing Pre (CorePattern (Pred p) (map fix ts))) Nothing
     ok (P.Atom p ts) =
-      SingleQuery (TScopedPattern Nothing Nothing Fact (Pattern p (map fix ts))) Nothing
+      SingleQuery (TScopedPattern Nothing Nothing Fact (CorePattern p (map fix ts))) Nothing
     fix (P.Term a) = a
     fix (P.TermVar v) = TermVar v
 

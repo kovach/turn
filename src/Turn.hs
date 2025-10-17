@@ -9,7 +9,7 @@ data TScopedPattern = TScopedPattern
   { m_scope :: Maybe Term
   , m_id :: Maybe Term
   , m_stage :: Phase
-  , m_pattern :: Pattern }
+  , m_pattern :: CorePattern }
   deriving (Eq, Show)
 
 type Query = [Term]

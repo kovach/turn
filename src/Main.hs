@@ -40,8 +40,7 @@ go now@(s:history) = do
 
 chk = do
   r <- TP.parseFile TP.rules "tests/a.rules"
-  let s = ofRules r
-  let s1 = addAtom (BasicTuple "p" [1]) s
+  let s1 = ofRules r
   let s2 = step s1
   ppp s1
   print "--"
