@@ -161,6 +161,7 @@ unifyMomentScope  b (TermVar var) (ValEpisode vs) =
 unifyMomentScope _ _ _ = error "no"
 
 unifyVal :: Binding -> Term -> Value -> Maybe Binding
+unifyVal subst (TermVar "_") _ = pure subst
 unifyVal subst (TermVar var) v =
   case B.lookup var subst of
     Nothing -> Just (B.extend subst var v)
@@ -180,10 +181,6 @@ unifyPattern' (deps, b) (Pattern p ts) tup@(BasicTuple p' vs) = do
     guard $ p == p' && length vs == length ts
     b' <- foldM (\x (y, z) -> unifyVal x y z) b (zip ts vs)
     pure (tup : deps, b')
-
---todo
---unifyMoment :: Binding -> Term -> Value -> Maybe Binding
---unifyMoment subst = _
 
 unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
 unifyMomPattern b entry (ScopedPattern sc it st p) =
@@ -248,6 +245,7 @@ putStories s = modStories (\_ -> s)
 
 notDone :: Monad m => m Bool
 notDone = pure False
+
 done :: Monad m => m Bool
 done = pure True
 
@@ -290,7 +288,6 @@ step (Choose rule bindings) = do
           notDone
         _ -> error "todo"
     _ -> notDone -- incorrect
-
 
 step (Assert numTuples) = do
   d <- gets db

@@ -28,6 +28,8 @@ data Literal = LitInt Int | LitMin Int | LitSym Sym | LitScope Scope -- todo cha
   deriving (Show, Eq, Ord)
 data Value = ValInt Int
            | ValMin Int
+           -- | ValLast Value
+           -- | ValMin Value
            | ValSym Sym | ValEpisode Scope | ValMoment Scope Phase
   deriving (Show, Eq, Ord)
 data Term

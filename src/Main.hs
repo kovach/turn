@@ -14,29 +14,13 @@ import qualified TurnMain as TM
 import Derive2
 import ParserCombinator
 
---b1 = square 20 # lwG 0.05
-
--- main = do
---   putStrLn "example parses:"
---   chk1
---   putStrLn "example queries:"
---   chk "cat saw X with Z"
---   chk "cat saw X"
---   chk "(friend X) on Y"
-
---chk = print a
---  where
---    t = BasicTuple "foo" [1]
---    rules = assertParse TP.rule "foo V -- bar V"
---    s = emptyStruct { rules = [("r1", rules)] }
---    a = handleTupleMod s t True
-
 main :: IO ()
 --main = mapM_ print test2
 --main = REPL.main1
 --main = REPL.runTests
 --main = P.testFromFile
 --main = TM.main1
+
 main = do
   hSetBuffering stdin NoBuffering
   r <- TP.parseFile TP.rules "tests/a.rules"
@@ -51,6 +35,7 @@ go now@(s:history) = do
   case c of
     'j' -> go (step s:now)
     'k' -> go (history)
+    'q' -> putStrLn "\ndone."
     _ -> go now
 
 chk = do
@@ -62,4 +47,3 @@ chk = do
   print "--"
   ppp s2
   pure s2
-
