@@ -183,7 +183,8 @@ ppp = putStrLn . pp
 instance PP Rule where pp = show
 instance PP Struct where
   pp Struct{matches, seen} = unlines $
-    (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
+    (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
+    -- (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
     -- <> [":"] <> (map show $ S.toList seen)
 
 -- TODO:

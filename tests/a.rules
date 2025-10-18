@@ -1,4 +1,4 @@
---
+--------
 place 1,
 place 2,
 place 3,
@@ -13,9 +13,9 @@ adj 3 4,
 adj 3 6.
 
 place X
---
+------------------
 distance X X -> %0.
 
 adj X Y, distance Y Z -> D
-----
+---------------------------
 distance X Z -> @mul(D, %1).

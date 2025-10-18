@@ -1,0 +1,25 @@
+--------
+place 1,
+place 2,
+place 3,
+place 4,
+place 5,
+place 6,
+
+adj 1 2,
+adj 2 3,
+adj 2 4,
+adj 3 4,
+adj 3 6.
+
+place X
+------------------
+distance X X -> %0.
+
+adj X Y
+--------
+distance X Y -> %1.
+
+distance X Y -> D1, distance Y Z -> D2
+---------------------------
+distance X Z -> @mul(D1, D2).
