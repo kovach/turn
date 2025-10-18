@@ -33,16 +33,7 @@ go now@(s:history) = do
   ppp s
   c <- getChar
   case c of
-    'j' -> go (step s:now)
-    'k' -> go (history)
-    'q' -> putStrLn "\ndone."
-    _ -> go now
-
-chk = do
-  r <- TP.parseFile TP.rules "tests/a.rules"
-  let s1 = ofRules r
-  let s2 = step s1
-  ppp s1
-  print "--"
-  ppp s2
-  pure s2
+    'j' -> putStrLn ": forward" >> go (step s:now)
+    'k' -> putStrLn ": back" >> go (history)
+    'q' -> putStrLn ": done"
+    _   -> putStrLn ": same" >> go now
