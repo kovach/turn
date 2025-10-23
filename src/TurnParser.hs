@@ -8,7 +8,7 @@ import qualified Types as T
 import qualified Core as C
 import qualified Turn as E
 import qualified Binding as B
-import qualified Derive2 as D
+import qualified Derive as D
 
 pred :: Parser T.Pred
 pred = (T.Pred <$> predicate) <|> (char '@' *> (T.ExtPred <$> predicate))

@@ -1,9 +1,13 @@
 module Turn where
 
+import Data.List ( find )
+
 import Types
 import Binding (Binding)
 import qualified Binding as B
 import qualified Core as C
+import Core (DbEntry(..))
+import Derive
 
 data TScopedPattern = TScopedPattern
   { m_scope :: Maybe Term
@@ -32,3 +36,28 @@ data Definition
   = StoryDef Story
   | SADDef String
   deriving (Eq, Show)
+
+data TheDb = TheDb
+  { entries :: [DbEntry]
+  , derivations :: Struct
+  }
+  deriving (Eq)
+
+instance PP TheDb where
+  -- TODO
+  pp = unlines . map pp . entries
+
+
+dbAddTuple :: DbEntry -> TheDb -> TheDb
+dbAddTuple e d = d { entries = e : entries d }
+
+dbDelete :: Timestamp -> TheDb -> (Tuple, TheDb)
+dbDelete ts db@TheDb{ entries } =
+  let Just entry = find (\t -> timestamp t == ts) entries
+  in (entryTuple entry, db { entries = filter (\t -> timestamp t /= ts) entries })
+
+instance C.Db TheDb where
+  dbInsert = dbAddTuple
+  dbDelete = dbDelete
+  dbSize = length . entries
+  dbEntries = entries

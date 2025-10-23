@@ -32,7 +32,7 @@ toCore = map go
 convertPattern :: TScopedPattern -> C.ScopedPattern
 convertPattern (TScopedPattern (Just t1) (Just t2) phase pat) = C.ScopedPattern t1 t2 phase pat
 
-flattenStory :: MonadState (DbStateRec Db) m => Term -> Story -> m Story
+-- flattenStory :: MonadState (DbStateRec Db) m => Term -> Story -> m Story
 flattenStory root = (concat <$>) . mapM (flattenStmt root)
 
 flattenPattern par (TScopedPattern sc it phase p) = do
@@ -42,7 +42,7 @@ flattenPattern par (TScopedPattern sc it phase p) = do
   let mp' = TScopedPattern sc' it' phase p
   pure (mp', itVar)
 
-elabVar :: MonadState (DbStateRec Db) m => Maybe Term -> m Term
+-- elabVar :: MonadState (DbStateRec Db) m => Maybe Term -> m Term
 elabVar Nothing = freshVar
 elabVar (Just v) = pure v
 
@@ -50,7 +50,7 @@ elabVar (Just v) = pure v
 --flattenQuery =  flattenStory . storyOfQuery
 
 -- todo: handle all terms
-flattenStmt :: MonadState (DbStateRec Db) m => Term -> S -> m Story
+-- flattenStmt :: MonadState (DbStateRec Db) m => Term -> S -> m Story
 flattenStmt root = \case
   Query q -> pure $ storyOfQuery q
   SingleQuery pat ms -> do

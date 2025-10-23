@@ -6,7 +6,6 @@ import Control.Monad
 import Control.Monad.State
 import System.IO
 import System.Environment
-import Data.List ( find )
 
 import Types
 import Binding (Binding)
@@ -38,12 +37,19 @@ data StoryRec = StoryRec
     storyBody    :: Story }
   deriving (Show, Eq)
 
+class Db a where
+  dbInsert :: DbEntry -> a -> a
+  dbDelete :: Timestamp -> a -> (Tuple, a)
+  dbSize :: a -> Int
+  -- TODO?
+  dbEntries :: a -> [DbEntry]
+
 data DbEntry = DbEntry
   { timestamp  :: Timestamp
   , entryTuple :: Tuple }
   deriving (Show, Eq)
 
-type Db = [DbEntry]
+type DbEntries = [DbEntry]
 
 data DbStateRec db = DbStateRec
   { counter :: Int
@@ -83,8 +89,6 @@ freshMomentId n = do
   modify $ \s -> s { counter = v + 1 }
   pure $ n <> show v
 
-instance PP Db where
-  pp = unlines . map pp
 instance PP DbEntry where
   pp DbEntry{timestamp, entryTuple} =
     show timestamp <> ":" <> pp entryTuple
@@ -98,12 +102,12 @@ addMoment (ep,ph) (Core p vs) = Core p (ValMoment ep ph : vs)
 
 -- tuple format:
 -- predicate [ parentScope, ... values ]
-insert :: MonadState (DbStateRec Db) m => Scope -> Core -> m ()
+insert :: (Db db, MonadState (DbStateRec db) m) => Scope -> Core -> m ()
 insert sc t = do
   i <- fresh
-  modify $ \s -> s { db = DbEntry i (boolean $ addScope sc t) : db s }
+  modify $ \s -> s { db = dbInsert (DbEntry i (boolean $ addScope sc t)) (db s) }
 
-insertMoment :: MonadState (DbStateRec Db) m => Phase -> Scope -> Core -> m Scope
+insertMoment :: (Db db, MonadState (DbStateRec db) m) => Phase -> Scope -> Core -> m Scope
 insertMoment st parent t = do
   name <- freshMomentId "e"
   let scopeId = name : parent
@@ -115,18 +119,18 @@ phaseSucc Pre  = Active
 phaseSucc Active = Done
 phaseSucc _ = error ""
 
-insertSuccessor :: MonadState (DbStateRec Db) m => Tuple -> m ()
+insertSuccessor :: (Db db, MonadState (DbStateRec db) m) => Tuple -> m ()
 insertSuccessor (MomentTuple pr pval it stval vs) = do
   i <- fresh
-  modify $ \s -> s { db = DbEntry i (MomentTuple pr pval it (phaseSucc stval) vs) : db s }
+  modify $ \s -> s { db = dbInsert (DbEntry i (MomentTuple pr pval it (phaseSucc stval) vs)) (db s) }
 insertSuccessor e = error $ show e
 
-delete :: MonadState (DbStateRec Db) m => Timestamp -> m Tuple
+delete :: (Db db, MonadState (DbStateRec db) m) => Timestamp -> m Tuple
 delete ts = do
-  d <- gets db
-  let Just t = find (\t -> timestamp t == ts) d
-  modify $ \dbs -> dbs { db = filter (\t -> timestamp t /= ts) d }
-  pure (entryTuple t)
+  db0 <- gets db
+  let (result, db1) = dbDelete ts db0
+  modify $ \s -> s { db = db1 }
+  pure result
 
 subTerm :: Binding -> Term -> Value
 subTerm b (TermVar v) =
@@ -204,33 +208,33 @@ unifyMomPattern b entry (ScopedPattern sc it st p) =
     _ -> Nothing
 unifyMomPattern _ _ _ = error "unelab"
 
-selectMoments :: Binding -> Timestamp -> ScopedPattern -> Db -> [Binding]
+selectMoments :: Binding -> Timestamp -> ScopedPattern -> DbEntries -> [Binding]
 selectMoments b ts p = mapMaybe $ \e ->
   if timestamp e > ts then do
     unifyMomPattern b e p
   else Nothing
 
-selectObjects :: Binding -> ScopedPattern -> Db -> [Binding]
+selectObjects :: Binding -> ScopedPattern -> DbEntries -> [Binding]
 selectObjects b p = mapMaybe $ \e -> unifyMomPattern b e p
 
-stepOperation :: MonadState (DbStateRec Db) m =>
+stepOperation :: (Db db, MonadState (DbStateRec db) m) =>
   Binding -> Operation -> Story -> m [StoryRec]
 stepOperation b p k = case p of
-   Posit (ScopedPattern par (TermVar itVar) ph p) -> do
+   Posit (ScopedPattern par (TermVar itVar) ph pat) -> do
      let ValEpisode parVal = subTerm b par
-     name <- insertMoment ph parVal (substitute b p)
+     name <- insertMoment ph parVal (substitute b pat)
      let b' = B.extend b itVar (ValEpisode name)
      pure [StoryRec b' k]
    Posit e -> error $ "bad posit: " <> show e
    Query (EpisodeQuery ts) pat -> do
      current <- gets counter
-     d <- gets db
+     d <- gets (dbEntries . db)
      let bs = selectMoments b ts pat d
      pure $
        StoryRec b (Query (EpisodeQuery current) pat : k) :
        [StoryRec b' k | b' <- bs]
    Query ObjectQuery pat -> do
-     d <- gets db
+     d <- gets (dbEntries . db)
      let bs = selectObjects b pat d
      pure $ [StoryRec b' k | b' <- bs]
    Choose' _ (Right _) -> error "todo"
@@ -263,7 +267,7 @@ done = pure True
 bjoins :: [Binding] -> [Binding] -> [Binding]
 bjoins as bs = flip concatMap as (\a -> mapMaybe (B.join a) bs)
 
-step :: MonadState (DbStateRec Db) m => Command -> m Bool
+step :: (PP db, Db db, MonadState (DbStateRec db) m) => Command -> m Bool
 step (Step n) = do
   stories <- gets stories
   case splitAt (n-1) stories of
@@ -302,8 +306,8 @@ step (Choose rule bindings) = do
 
 step (Assert numTuples) = do
   d <- gets db
-  let n = length d
-  if (n /= numTuples) then error $ "expected " <> show numTuples <> " but saw " <> show n <> " in db:\n" <> unlines (map show d)
+  let n = dbSize d
+  if (n /= numTuples) then error $ "expected " <> show numTuples <> " but saw " <> show n <> " in db:\n" <> pp d
                       else notDone
 
 step (Advance ts) = do

@@ -15,6 +15,7 @@ import qualified TurnParser as P
 import Core
 import Turn
 import TurnElab
+import Derive (emptyStruct)
 
 notComment s =
   case dropWhile (== ' ') s of
@@ -34,23 +35,18 @@ ppStoryDef (SADDef st) = putStrLn st
 toStory (StoryDef s) = Just s
 toStory _ = Nothing
 
-loadFile :: String -> StateT (DbStateRec Db) IO [Command]
+loadFile :: String -> StateT (DbStateRec TheDb) IO [Command]
 loadFile f = do
   let withoutComment =
         unlines . map removeLineComment . filter notComment .
         takeWhile (/= "#exit") . lines $ f
   let (defs, commands) = assertParse P.inputFile withoutComment
-  --let defs = assertParse (P.program <* ws) withoutComment
   let (stories) = mapMaybe (toStory) defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
   stories'' <- mapM convert stories'
-  --stories' <- mapM ((StoryRec [B.empty] <$>) . elabStory) stories
-  --modify $ \s -> s { stories = stories' }
   liftIO $ mapM_ ppStory stories'
-  liftIO $ print "OKOK"
   liftIO $ mapM_ print stories''
   loadCore stories''
-  --liftIO $ mapM_ (\x -> ppStoryDef x >> putStrLn "") defs
   pure commands
 
 loadCore stories = do
@@ -59,7 +55,7 @@ loadCore stories = do
 
 emptyState = DbStateRec
     { counter=0
-    , db= []
+    , db= TheDb [] emptyStruct
     , stories= [] }
 
 main1 :: IO ()
@@ -74,7 +70,7 @@ main1 = do
   evalStateT (main' f) emptyState
   pure ()
 
-main' :: String -> StateT (DbStateRec Db) IO ()
+main' :: String -> StateT (DbStateRec TheDb) IO ()
 main' f = do
     commands <- loadFile f
     exit <- foldM (\_ x -> do

@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
-module Derive2 where
+module Derive where
 
 import Prelude hiding (pred)
 
@@ -49,7 +49,7 @@ operation summary:
   reduceAll : Matches -> MMap Core Value
   -- remove all matches that depend on a tuple whose weight disagrees with t
   fixMatches : (t : Tuple) -> Matches -> Matches
-  -- basically `applyRules . fixMatches`
+  -- roughly `applyRules . fixMatches`
   step :: Struct -> Struct
 -}
 
@@ -179,6 +179,7 @@ instance PP Struct where
      in unlines $ reduced
 
 -- unit tests
+-- use floq parser
 -- ? handle guarded negation
 --   syntax, "zero" across monoids
 -- unify the databases

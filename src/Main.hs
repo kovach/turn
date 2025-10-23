@@ -12,7 +12,7 @@ import ParserCombinator
 import qualified Parse as P
 import qualified TurnParser as TP
 import qualified TurnMain as TM
-import Derive2
+import Derive
 import ParserCombinator
 
 main :: IO ()
