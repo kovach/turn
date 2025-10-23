@@ -63,7 +63,7 @@ litOfValue (ValEpisode i) = LitScope i
 data Core = Core Pred [Value]
   deriving (Show, Eq, Ord)
 
-data Tuple = Tuple Core Value
+data Tuple = Tuple { core :: Core, weight :: Value }
   deriving (Show, Eq, Ord)
 
 boolean :: Core -> Tuple

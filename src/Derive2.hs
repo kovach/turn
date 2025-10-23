@@ -7,7 +7,7 @@ import Prelude hiding (pred)
 import qualified Data.Set as S
 import Data.Set (Set)
 import qualified MMap as M
-import MMap (Map(..))
+import MMap (MMap(..))
 import Data.Maybe
 import Data.List
 import Data.Function ((&))
@@ -18,27 +18,23 @@ import qualified Binding as B
 import Core hiding (step)
 
 -- Types --
-type WT           = Tuple -- with weight; aggregated
-
-type Patterns  = [Pattern]
-data Rule         = Rule Patterns Patterns
+type Patterns     = [Pattern]
+data Rule         = Rule { body :: Patterns, result :: Patterns }
   deriving (Eq, Ord, Show)
 type RuleZipper   = (Patterns, Pattern, Patterns)
-type RulePosition = (Rule, Int) -- int refers to position in output for rules with multiple results
 
-type Atom         = (Binding, RulePosition) -- rather than a multiset of tuples, we build a set of tuples with these identities attached
--- Rule activation `Act tuples binding (rule, n)`:
---   *binding* grounds the body of *rule*;
---     matching *tuples* in db;
---   *n* is a position in the conclution of *rule*
-data Act          = Act [WT] Binding RulePosition
-  deriving (Eq, Show, Ord)
+-- Rules can contain several patterns in the conclusion, referred to by an int
+type RulePosition = (Rule, Int)
+-- Unaggregated tuple with identity (the binding and rule that produced it)
+data Atom         = Atom Binding RulePosition deriving (Eq, Show, Ord)
+-- `deps` were matched to produce `atom`
+data Match        = Match { deps :: [Tuple], atom :: Atom } deriving (Eq, Show, Ord)
 type Atoms        = Set Atom
-type Matches      = Set Act
+type Matches      = Set Match
 
 data Struct = Struct
   { matches :: Matches
-  , seen :: Set WT
+  , seen :: Set Tuple
   , rules :: [Rule] }
   deriving (Eq, Show)
 
@@ -47,68 +43,61 @@ data Struct = Struct
 TODO: update this
 
 operation summary:
-  applyRules :: [Rule] -> WT -> DbFn -> Matches
-  reduce :: Matches -> Core -> Value
-  fixMatches :: WT -> Matches -> Matches
+  -- find all matches that use t
+  applyRules : [Rule] -> (t : Tuple) -> DbFn -> Matches
+  -- reduce set of activations
+  reduceAll : Matches -> MMap Core Value
+  -- remove all matches that depend on a tuple whose weight disagrees with t
+  fixMatches : (t : Tuple) -> Matches -> Matches
+  -- basically `applyRules . fixMatches`
   step :: Struct -> Struct
 -}
 
 termOfValue = TermLit . litOfValue
 
-toMatch :: Tuple -> Act
-toMatch (Tuple (Core p vs) w) = Act [] B.empty (Rule [] [Pattern (CorePattern p (map (TermLit . litOfValue) vs)) (termOfValue w)], 0)
+toMatch :: Tuple -> Match
+toMatch (Tuple (Core p vs) w) = Match [] (Atom B.empty (Rule [] [res], 0))
+  where
+    res = Pattern (CorePattern p (map (TermLit . litOfValue) vs)) (termOfValue w)
 
-toAtom (Act _ b p) = (b, p)
+-- Matches may (not typically) contain duplicate atoms with different tuple dependencies.
+-- This may happen when a query body contains `_` patterns which do not bind a value.
 toAtoms :: Matches -> Atoms
-toAtoms = S.map toAtom
+toAtoms = S.map atom
 
 emptyStruct = Struct S.empty S.empty []
-ofRules = Struct S.empty S.empty
+ofRules = initRules . Struct S.empty S.empty
 
 type DbFn = Pred -> [Tuple]
-
-core (Tuple c _) = c
-weight (Tuple _ w) = w
 
 positions :: Rule -> [RulePosition]
 positions rule@(Rule _ r) = [ (rule, i) | i <- [0 .. length r - 1] ]
 
+-- Process all rules with empty body, remove them
 initRules :: Struct -> Struct
 initRules s@Struct{rules} = s { matches = matches', rules = rules' }
   where
-    (initializers, rules') = partition isInit rules
-    matchInitializer rule = [ Act [] B.empty pos | pos <- positions rule ]
-    matches' = S.fromList $ concatMap matchInitializer initializers
     isInit (Rule l _) = null l
+    (initializers, rules') = partition isInit rules
+    matchInitializer rule = [ Match [] (Atom B.empty pos) | pos <- positions rule ]
+    matches' = S.fromList $ concatMap matchInitializer initializers
 
-applyRules :: [Rule] -> WT -> DbFn -> Matches
+applyRules :: [Rule] -> Tuple -> DbFn -> Matches
 applyRules rules t db = S.fromList $ concatMap go rules
   where
-    go :: Rule -> [Act]
+    go :: Rule -> [Match]
     go rule@(Rule l _) = do
-      (deps, b) <- (solveQuery' db l t :: [([WT], Binding)])
-      -- dep <- deps
+      (deps, b) <- (solveQuery db l t :: [([Tuple], Binding)])
       pos <- positions rule
-      pure $ Act deps b pos
+      pure $ Match deps (Atom b pos)
 
 evalAtom :: Atom -> Tuple
-evalAtom (b, (Rule _ r, i)) = substitute' b (r !! i)
+evalAtom (Atom b (Rule _ r, i)) = substitute' b (r !! i)
 
-reduce :: Matches -> Core -> Value
-reduce matches c = w
-  where
-    w = matches
-      & toAtoms  -- *must* do this before list conversion; set contains duplicates
-      & S.toList
-      & map evalAtom
-      & filter ((== c) . core)
-      & map weight
-      & foldl' (<>) 0
-
-toTuple = uncurry Tuple
+toTuple (c, w) = Tuple c w
 ofTuple (Tuple c w) = (c, w)
 
-reduceAll :: Matches -> Map Core Value
+reduceAll :: Matches -> MMap Core Value
 reduceAll matches = matches
   & toAtoms
   & S.toList
@@ -121,25 +110,26 @@ dbOf m =
   let ts = M.toList . reduceAll $ m
    in \k -> map toTuple . filter ((== k) . corePred . fst) $ ts
 
-fixMatches :: WT -> Matches -> Matches
-fixMatches (Tuple ct wt) = S.filter ok
-  where
-    ok (Act ts _ _) = not $ any (\(c, w) -> c == ct && w /= wt) (map ofTuple ts)
+-- remove activations that depend on old weight value of tuple
+fixMatches :: Tuple -> Matches -> Matches
+fixMatches (Tuple ct wt) = S.filter $ \(Match ts _) ->
+  not $ any (\(c, w) -> c == ct && w /= wt) (map ofTuple ts)
 
 step :: Struct -> Struct
 step s@Struct{ rules, matches } = s
     { matches = matches2
     , seen = seen s <> S.fromList pairs }
   where
-    matches1 = foldl' (flip fixMatches) matches pairs
-    -- TODO: this is not obviously correct
-    matches2 = foldl' (\m t -> m <> applyRules rules t (dbOf m)) matches1 pairs
     pairs =
       matches
       & reduceAll
       & M.toList
       & map toTuple
+    matches1 = foldl' (flip fixMatches) matches pairs
+    notSeen = pairs
       & filter (not . (`elem` (seen s)))
+    -- TODO: this is not obviously correct
+    matches2 = foldl' (\m t -> m <> applyRules rules t (dbOf m)) matches1 notSeen
 
 -- external interface to add Tuple as an Atom
 addAtom :: Tuple -> Struct -> Struct
@@ -156,8 +146,8 @@ findZippers pred ps0 = go [] ps0
 -- seminaive evaluation
 -- query = pre <> [target] <> post
 -- join old tuples against pre; only the new tuple against target; old and new against post
-solveQueryZ' :: Tuple -> (Pred -> [Tuple]) -> Binding -> RuleZipper -> [DepBinding]
-solveQueryZ' t db b0 (pre, target, post) = result
+solveQueryZ :: Tuple -> (Pred -> [Tuple]) -> Binding -> RuleZipper -> [DepBinding]
+solveQueryZ t db b0 (pre, target, post) = result
   where
     newPred = tuplePred t
     result = [([], b0)] & fold joinOld pre & concatMap fixF & fold joinNew post
@@ -172,26 +162,38 @@ solveQueryZ' t db b0 (pre, target, post) = result
       b <- bs
       f b p
 
-solveQuery' :: DbFn -> Patterns -> Tuple -> [DepBinding]
-solveQuery' db p t =
+solveQuery :: DbFn -> Patterns -> Tuple -> [DepBinding]
+solveQuery db p t =
   findZippers (tuplePred t) p
-  & concatMap (solveQueryZ' t db B.empty)
+  & concatMap (solveQueryZ t db B.empty)
 
 ppp :: PP a => a -> IO ()
 ppp = putStrLn . pp
 
 instance PP Rule where pp = show
 instance PP Struct where
-  pp Struct{matches, seen} = unlines $
-    (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
-    -- (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
-    -- <> [":"] <> (map show $ S.toList seen)
+  pp Struct{matches, seen} =
+    let reduced  = (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
+        matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
+        seen'    = [":"] <> (map show $ S.toList seen)
+     in unlines $ reduced
 
--- TODO:
--- fix comment
--- handle guarded negation
+-- unit tests
+-- ? handle guarded negation
 --   syntax, "zero" across monoids
 -- unify the databases
---   boolean aggregate
+--   test
 -- local evaluation
--- ? derive episodes
+--   and foo.bar syntax
+
+-- not used:
+reduce :: Matches -> Core -> Value
+reduce matches c = w
+  where
+    w = matches
+      & toAtoms  -- *must* do this before list conversion; set contains duplicates
+      & S.toList
+      & map evalAtom
+      & filter ((== c) . core)
+      & map weight
+      & foldl' (<>) 0

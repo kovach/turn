@@ -2,6 +2,7 @@
 module Main where
 
 import System.IO
+import System.Environment
 import Prelude hiding (Word, lex)
 import qualified Data.Map as M
 import Data.Map (Map)
@@ -20,15 +21,16 @@ main :: IO ()
 --main = REPL.runTests
 --main = P.testFromFile
 --main = TM.main1
+main = getArgs >>= main'
 
-main = do
+main' args = do
   hSetBuffering stdin NoBuffering
-  r <- TP.parseFile TP.rules "tests/a.rules"
-  let s = initRules $ ofRules r
-  --let s1 = addAtom (BasicTuple "p" [1]) s
-  go [s]
+  let fn = case args of
+            [_fn] -> _fn
+            _ -> "tests/a.rules"
+  r <- TP.parseFile TP.rules fn
+  go [ofRules r]
 
-go [] = pure ()
 go now@(s:history) = do
   ppp s
   c <- getChar
@@ -37,3 +39,4 @@ go now@(s:history) = do
     'k' -> putStrLn ": back" >> go (history)
     'q' -> putStrLn ": done"
     _   -> putStrLn ": same" >> go now
+go [] = error "requires initial state"
