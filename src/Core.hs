@@ -1,6 +1,7 @@
-{-# LANGUAGE PatternSynonyms #-}
+{-# LANGUAGE PatternSynonyms, ScopedTypeVariables #-}
 module Core where
 
+import Data.List hiding (insert, delete)
 import Data.Maybe
 import Control.Monad
 import Control.Monad.State
@@ -37,12 +38,25 @@ data StoryRec = StoryRec
     storyBody    :: Story }
   deriving (Show, Eq)
 
+instance PP ScopedPattern where
+  pp (ScopedPattern _ _ s (CorePattern p ts)) = pp s <> intercalate " " (pp p : map pp ts)
+
+instance PP Operation where
+  pp (Query _ p) = pp p
+  pp (Posit p) = pp p
+  pp x = show x
+
+instance PP Story where pp = intercalate ", " . map pp
+
+instance PP StoryRec where
+  pp (StoryRec b s) = pp b <> ": " <> pp s
+
 class Db a where
   dbInsert :: DbEntry -> a -> a
   dbDelete :: Timestamp -> a -> (Tuple, a)
   dbSize :: a -> Int
-  -- TODO?
   dbEntries :: a -> [DbEntry]
+  dbQueryObjects :: a -> ScopedPattern -> Binding -> [Binding]
 
 data DbEntry = DbEntry
   { timestamp  :: Timestamp
@@ -113,6 +127,9 @@ insertMoment st parent t = do
   let scopeId = name : parent
   insert parent (addMoment (scopeId, st) $ t)
   pure scopeId
+
+removeScopeMoment :: Tuple -> Tuple
+removeScopeMoment (Tuple (Core p (_ : _ : vs)) w) = Tuple (Core p vs) w
 
 phaseSucc :: Phase -> Phase
 phaseSucc Pre  = Active
@@ -219,32 +236,36 @@ selectObjects b p = mapMaybe $ \e -> unifyMomPattern b e p
 
 stepOperation :: (Db db, MonadState (DbStateRec db) m) =>
   Binding -> Operation -> Story -> m [StoryRec]
-stepOperation b p k = case p of
-   Posit (ScopedPattern par (TermVar itVar) ph pat) -> do
-     let ValEpisode parVal = subTerm b par
-     name <- insertMoment ph parVal (substitute b pat)
-     let b' = B.extend b itVar (ValEpisode name)
-     pure [StoryRec b' k]
-   Posit e -> error $ "bad posit: " <> show e
-   Query (EpisodeQuery ts) pat -> do
-     current <- gets counter
-     d <- gets (dbEntries . db)
-     let bs = selectMoments b ts pat d
-     pure $
-       StoryRec b (Query (EpisodeQuery current) pat : k) :
-       [StoryRec b' k | b' <- bs]
-   Query ObjectQuery pat -> do
-     d <- gets (dbEntries . db)
-     let bs = selectObjects b pat d
-     pure $ [StoryRec b' k | b' <- bs]
-   Choose' _ (Right _) -> error "todo"
-   --Choose' i (Right ps) -> do
-   --  d <- gets db
-   --  let bs = solveQuery d ps
-   --  pure [StoryRec b $ Choose' i (Left bs) : k]
-   -- noop?
-   Choose' _ (Left _) -> pure [StoryRec b (p:k)]
-   Noop -> pure $ [StoryRec b k]
+stepOperation b p k =
+  let continue bs = [StoryRec b' k | b' <- bs] in
+  case p of
+    Posit (ScopedPattern par (TermVar itVar) ph pat) -> do
+      let ValEpisode parVal = subTerm b par
+      name <- insertMoment ph parVal (substitute b pat)
+      let b' = B.extend b itVar (ValEpisode name)
+      pure (continue [b'])
+    Posit e -> error $ "bad posit: " <> show e
+
+    Query (EpisodeQuery ts) pat -> do
+      current <- gets counter
+      d <- gets (dbEntries . db)
+      let bs = selectMoments b ts pat d
+      pure $ StoryRec b (Query (EpisodeQuery current) pat : k) : continue bs
+    Query ObjectQuery pat -> do
+      --d <- gets (dbEntries . db)
+      --let bs = selectObjects b pat d
+      db0 <- gets (db)
+      let bs = dbQueryObjects db0 pat b
+      pure (continue bs)
+
+    Choose' _ (Right _) -> error "todo"
+    --Choose' i (Right ps) -> do
+    --  d <- gets db
+    --  let bs = solveQuery d ps
+    --  pure [StoryRec b $ Choose' i (Left bs) : k]
+    -- noop?
+    Choose' _ (Left _) -> pure [StoryRec b (p:k)]
+    Noop -> pure $ [StoryRec b k]
 
 data Command
   = Step Int

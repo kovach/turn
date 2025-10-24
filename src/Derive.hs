@@ -34,6 +34,7 @@ type Matches      = Set Match
 
 data Struct = Struct
   { matches :: Matches
+  -- not necessary
   , seen :: Set Tuple
   , rules :: [Rule] }
   deriving (Eq, Show)
@@ -98,12 +99,17 @@ toTuple (c, w) = Tuple c w
 ofTuple (Tuple c w) = (c, w)
 
 reduceAll :: Matches -> MMap Core Value
-reduceAll matches = matches
-  & toAtoms
-  & S.toList
-  & map evalAtom
-  & map ofTuple
-  & M.fromList    -- aggregates
+reduceAll = toAtoms
+  .> S.toList
+  .> map evalAtom
+  .> map ofTuple
+  .> M.fromList    -- aggregates
+
+toMomentTuples :: Matches -> [Tuple]
+toMomentTuples = reduceAll
+  .> M.toList
+  .> map (\(Core pred vs, w) -> (Core pred (ValEpisode [] : ValMoment [] Pre : vs),w))
+  .> map toTuple
 
 dbOf :: Matches -> DbFn
 dbOf m =
@@ -118,18 +124,25 @@ fixMatches (Tuple ct wt) = S.filter $ \(Match ts _) ->
 step :: Struct -> Struct
 step s@Struct{ rules, matches } = s
     { matches = matches2
-    , seen = seen s <> S.fromList pairs }
+    , seen = seen s <> S.fromList newTuples }
   where
-    pairs =
+    currentTuples :: [Tuple]
+    currentTuples =
       matches
       & reduceAll
       & M.toList
       & map toTuple
-    matches1 = foldl' (flip fixMatches) matches pairs
-    notSeen = pairs
+    newTuples = currentTuples
       & filter (not . (`elem` (seen s)))
+    matches1 = foldl' (flip fixMatches) matches currentTuples
     -- TODO: this is not obviously correct
-    matches2 = foldl' (\m t -> m <> applyRules rules t (dbOf m)) matches1 notSeen
+    matches2 = foldl' processTuple matches1 newTuples
+    processTuple :: Matches -> Tuple -> Matches
+    processTuple m t = m <> applyRules rules t (dbOf m)
+
+fixUp :: Int -> Struct -> Struct
+fixUp n _ | n < 0 = error "limit reached"
+fixUp limit s = let s' = step s in if s == s' then s else fixUp (limit-1) s'
 
 -- external interface to add Tuple as an Atom
 addAtom :: Tuple -> Struct -> Struct
@@ -176,7 +189,8 @@ instance PP Struct where
     let reduced  = (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
         matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
         seen'    = [":"] <> (map show $ S.toList seen)
-     in unlines $ reduced
+        indent x = "  " <> x
+     in unlines $ "Struct:" : map indent reduced
 
 -- unit tests
 -- use floq parser

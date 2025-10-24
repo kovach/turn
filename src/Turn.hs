@@ -1,10 +1,10 @@
 module Turn where
 
-import Data.List ( find )
+import Data.List
+import Data.Maybe
+import Data.Function ((&))
 
 import Types
-import Binding (Binding)
-import qualified Binding as B
 import qualified Core as C
 import Core (DbEntry(..))
 import Derive
@@ -30,11 +30,23 @@ data S
   | Stop (Maybe Term)
   deriving (Eq, Show)
 
+instance PP TScopedPattern where
+  pp (TScopedPattern _ _ s (CorePattern p ts)) = pp s <> (pp p <> concatMap pp ts)
+
+instance PP S where
+  pp (Query q) = concatMap pp q
+  pp (SingleQuery p Nothing) = pp p
+  pp (Posit p Nothing) = pp p
+  pp (Posit p _) = pp p <> "{...}"
+  pp x = show x
+
+instance PP Story where pp = intercalate "," . map pp
+
 type Story = [S]
 
 data Definition
   = StoryDef Story
-  | SADDef String
+  | SADDef [Rule]
   deriving (Eq, Show)
 
 data TheDb = TheDb
@@ -44,13 +56,18 @@ data TheDb = TheDb
   deriving (Eq)
 
 instance PP TheDb where
-  -- TODO
-  pp = unlines . map pp . entries
-
+  pp d =
+    let a = unlines . map pp . entries $ d
+        b = pp (derivations d)
+    in a <> "\n" <> b
 
 dbAddTuple :: DbEntry -> TheDb -> TheDb
-dbAddTuple e d = d { entries = e : entries d }
+dbAddTuple e d = d
+  { entries = e : entries d
+  -- TODO: provenance info?
+  , derivations = fixUp 10 $ addAtom (C.removeScopeMoment $ entryTuple e) (derivations d) }
 
+-- TODO: update derivations (not necessary?)
 dbDelete :: Timestamp -> TheDb -> (Tuple, TheDb)
 dbDelete ts db@TheDb{ entries } =
   let Just entry = find (\t -> timestamp t == ts) entries
@@ -61,3 +78,6 @@ instance C.Db TheDb where
   dbDelete = dbDelete
   dbSize = length . entries
   dbEntries = entries
+  dbQueryObjects db p b = mapMaybe (\e -> C.unifyMomPattern b e p) ts
+    where
+      ts = entries db <> (db & derivations & matches & toMomentTuples & map (DbEntry fakeTimestamp))

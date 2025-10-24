@@ -15,7 +15,7 @@ import qualified TurnParser as P
 import Core
 import Turn
 import TurnElab
-import Derive (emptyStruct)
+import qualified Derive as D
 
 notComment s =
   case dropWhile (== ' ') s of
@@ -30,10 +30,13 @@ ppStory (st) = do
 ppStoryDef (StoryDef st) = do
   putStrLn "Story"
   mapM_ putStrLn $ map (\s -> "  " <> show s) st
-ppStoryDef (SADDef st) = putStrLn st
+ppStoryDef (SADDef st) = putStrLn $ show st -- todo
 
 toStory (StoryDef s) = Just s
 toStory _ = Nothing
+
+toRule (SADDef s) = Just s
+toRule _ = Nothing
 
 loadFile :: String -> StateT (DbStateRec TheDb) IO [Command]
 loadFile f = do
@@ -41,21 +44,22 @@ loadFile f = do
         unlines . map removeLineComment . filter notComment .
         takeWhile (/= "#exit") . lines $ f
   let (defs, commands) = assertParse P.inputFile withoutComment
-  let (stories) = mapMaybe (toStory) defs
+  let stories = mapMaybe toStory defs
+  let rules = concat $ mapMaybe toRule defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
   stories'' <- mapM convert stories'
   liftIO $ mapM_ ppStory stories'
   liftIO $ mapM_ print stories''
-  loadCore stories''
+  loadCore stories'' rules
   pure commands
 
-loadCore stories = do
+loadCore stories rules = do
   let stories' = map (StoryRec B.empty) stories
-  modify $ \s -> s { stories = stories' }
+  modify $ \s -> s { stories = stories', db = (db s) { derivations = D.ofRules rules } }
 
 emptyState = DbStateRec
     { counter=0
-    , db= TheDb [] emptyStruct
+    , db= TheDb [] D.emptyStruct
     , stories= [] }
 
 main1 :: IO ()
@@ -63,7 +67,7 @@ main1 = do
   a <- getArgs
   let fn = case a of
              [fn_] -> fn_
-             _ ->  "tests/ttt.log"
+             _ ->  "tests/ttt2.t"
   putStrLn $ "reading file: " <> fn
   f <- readFile fn
   -- _ <- evalStateT (loadFile f) emptyState
@@ -114,7 +118,7 @@ main' f = do
       stories <- gets stories
       forM_ (enumerate stories) $ \(i,q) ->
         liftIO $ putStrLn $
-          indentation <> show i <> "[" <> show (length $ storyBody q) <> "]: " <> show q
+          indentation <> show i <> "[" <> show (length $ storyBody q) <> "]: " <> pp q
 
     doCommand p = do
       s0 <- get

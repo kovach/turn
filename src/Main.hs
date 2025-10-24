@@ -20,8 +20,8 @@ main :: IO ()
 --main = REPL.main1
 --main = REPL.runTests
 --main = P.testFromFile
---main = TM.main1
-main = getArgs >>= main'
+main = TM.main1
+--main = getArgs >>= main'
 
 main' args = do
   hSetBuffering stdin NoBuffering

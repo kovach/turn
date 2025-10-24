@@ -20,17 +20,17 @@
 # implicit fact: a cell is empty if it contains no mark
 [ row R, col C,
   count (mark _ R C) = 0
-  --- empty R C ].
+  --- empty R C. ].
 
 # on your turn, choose an empty square and mark it with your symbol
 ~turn { you M, ?[M](empty R C), +mark M R C }.
 
 # if three cells in a row are marked the same, that player wins
 [
-  mark M R 1, mark M R 2, mark M R 3 --- win M.  # rows
-  mark M 1 R, mark M 2 R, mark M 3 R --- win M.  # columns
-  mark M 1 1, mark M 2 2, mark M 3 3 --- win M.  # diagonal
-  mark M 1 3, mark M 2 2, mark M 3 1 --- win M.  # diagonal
+  mark M R 1, mark M R 2, mark M R 3 -- win M.  # rows
+  mark M 1 R, mark M 2 R, mark M 3 R -- win M.  # columns
+  mark M 1 1, mark M 2 2, mark M 3 3 -- win M.  # diagonal
+  mark M 1 3, mark M 2 2, mark M 3 1 -- win M.  # diagonal
 ].
 ---
 1. # create players and turn

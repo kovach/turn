@@ -3,6 +3,9 @@
 module Types where
 
 import Data.String
+import Data.List
+
+(.>) = flip (.)
 
 type Error = String
 type Var = String
@@ -47,6 +50,14 @@ data Term
   | TermFn Sym [Term]
   deriving (Show, Eq, Ord)
 
+instance PP Term where
+  pp (TermVar v) = v
+  pp (TermLit l) = pp l
+  pp (TermPred p) = pp p
+  pp (TermPosPred p) = "+" <> pp p
+  pp (TermQuery ts) = pwrap $ concatMap pp ts
+  pp (TermFn x ts) = x <> pwrap (intercalate "," $ map pp ts)
+
 -- TODO embed lit in value
 valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitBool i) = ValBool i
@@ -73,6 +84,8 @@ boolean c = Tuple c (ValBool True)
 --  deriving (Eq, Ord)
 
 type Timestamp = Int
+fakeTimestamp :: Timestamp
+fakeTimestamp = -1
 
 tuplePred (Tuple (Core p _) _) = p
 tuplePred (Tuple (Core p _) _) = p

@@ -109,7 +109,7 @@ program :: Parser [E.Definition]
 program = many (ws *> (a <|> b) <* ws <* char '.')
   where
     a = E.StoryDef <$> story1
-    b = E.SADDef <$> sad
+    b = E.SADDef <$> (brackets rules)
 
 binding :: Parser B.Binding
 binding = B.ofList <$> (brackets $ sepBy ws1 ((,) <$> variable <* (ws *> char ':' <* ws) <*> value))
