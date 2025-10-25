@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 module Derive where
+{- This is a very inefficient reference interpreter for a Simple Datalog language with Aggregates (SAD) -}
 
 import Prelude hiding (pred)
 
@@ -11,6 +12,7 @@ import MMap (MMap(..))
 import Data.Maybe
 import Data.List
 import Data.Function ((&))
+import Control.Monad (foldM)
 
 import Types
 import Binding (Binding)
@@ -40,18 +42,15 @@ data Struct = Struct
   deriving (Eq, Show)
 
 {-
-
-TODO: update this
-
 operation summary:
-  -- find all matches that use t
   applyRules : [Rule] -> (t : Tuple) -> DbFn -> Matches
-  -- reduce set of activations
+    find all matches that use t (seminaive)
   reduceAll : Matches -> MMap Core Value
-  -- remove all matches that depend on a tuple whose weight disagrees with t
+    reduce set of matches
   fixMatches : (t : Tuple) -> Matches -> Matches
-  -- roughly `applyRules . fixMatches`
+    remove all matches that depend on a tuple whose weight disagrees with t
   step :: Struct -> Struct
+    roughly `applyRules . fixMatches`
 -}
 
 termOfValue = TermLit . litOfValue
@@ -63,6 +62,7 @@ toMatch (Tuple (Core p vs) w) = Match [] (Atom B.empty (Rule [] [res], 0))
 
 -- Matches may (not typically) contain duplicate atoms with different tuple dependencies.
 -- This may happen when a query body contains `_` patterns which do not bind a value.
+-- It does not happen in the common case of distinct rules deriving the same tuple (these are still different atoms)
 toAtoms :: Matches -> Atoms
 toAtoms = S.map atom
 
@@ -116,10 +116,10 @@ dbOf m =
   let ts = M.toList . reduceAll $ m
    in \k -> map toTuple . filter ((== k) . corePred . fst) $ ts
 
--- remove activations that depend on old weight value of tuple
+-- Remove any match that depends on old weight value of tuple
 fixMatches :: Tuple -> Matches -> Matches
-fixMatches (Tuple ct wt) = S.filter $ \(Match ts _) ->
-  not $ any (\(c, w) -> c == ct && w /= wt) (map ofTuple ts)
+fixMatches (Tuple core newWeight) = S.filter $
+  deps .> any (\(Tuple c w) -> c == core && w /= newWeight) .> not
 
 step :: Struct -> Struct
 step s@Struct{ rules, matches } = s
@@ -150,30 +150,27 @@ addAtom t s = s { matches = S.insert (toMatch t) (matches s) }
 
 -- Query Logic --
 findZippers :: Pred -> [Pattern] -> [RuleZipper]
-findZippers pred ps0 = go [] ps0
+findZippers p = spots [] .> filter valid
   where
-    go _ [] = []
-    go left (p:ps) | patternPred p == pred = (left, p, ps) : go (p : left) ps
-    go left (p:ps) = go (p:left) ps
+    spots _ [] = []
+    spots left (pat:right) = (left, pat, right) : spots (pat:left) right
+    valid (_, pat, _) = p == patternPred pat
 
 -- seminaive evaluation
 -- query = pre <> [target] <> post
 -- join old tuples against pre; only the new tuple against target; old and new against post
 solveQueryZ :: Tuple -> (Pred -> [Tuple]) -> Binding -> RuleZipper -> [DepBinding]
-solveQueryZ t db b0 (pre, target, post) = result
+solveQueryZ t oldDb b0 (pre, at, post) = [([], b0)]
+    >>= fold (joinMany oldDb) pre
+    >>= joinOne at
+    >>= fold (joinMany newDb) post
   where
-    newPred = tuplePred t
-    result = [([], b0)] & fold joinOld pre & concatMap fixF & fold joinNew post
+    newDb pred = if tuplePred t == pred then t : oldDb pred else oldDb pred
 
-    joinOld b p = mapMaybe (unifyPattern b p) (db $ patternPred p)
-    fixF b = maybeToList $ unifyPattern b target t
-    joinNew b p@(Pattern (CorePattern pred _) _) | pred == newPred = mapMaybe (unifyPattern b p) (t : db pred)
-    joinNew b p = joinOld b p
+    joinMany d b p = mapMaybe (unifyPattern b p) (d . patternPred $ p)
+    joinOne pat b = mapMaybe (unifyPattern b pat) [t]
 
-    fold f  = flip $ foldl' (fix f)
-    fix f bs p = do
-      b <- bs
-      f b p
+    fold f = flip $ foldM f
 
 solveQuery :: DbFn -> Patterns -> Tuple -> [DepBinding]
 solveQuery db p t =
@@ -189,8 +186,7 @@ instance PP Struct where
     let reduced  = (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
         matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
         seen'    = [":"] <> (map show $ S.toList seen)
-        indent x = "  " <> x
-     in unlines $ "Struct:" : map indent reduced
+     in unlines $ "Struct:" : map ("  " <>) reduced
 
 -- unit tests
 -- use floq parser
@@ -201,7 +197,7 @@ instance PP Struct where
 -- local evaluation
 --   and foo.bar syntax
 
--- not used:
+-- not currently used:
 reduce :: Matches -> Core -> Value
 reduce matches c = w
   where

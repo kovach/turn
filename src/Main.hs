@@ -6,6 +6,7 @@ import System.Environment
 import Prelude hiding (Word, lex)
 import qualified Data.Map as M
 import Data.Map (Map)
+import Data.List
 
 import Types
 import ParserCombinator
@@ -20,8 +21,17 @@ main :: IO ()
 --main = REPL.main1
 --main = REPL.runTests
 --main = P.testFromFile
-main = TM.main1
---main = getArgs >>= main'
+--main = TM.main1
+main = do
+  testDistance
+  TM.main1
+
+testDistance = do
+  hSetBuffering stdin NoBuffering
+  let fn = "tests/a.rules"
+  r <- TP.parseFile TP.rules fn
+  let x = fixUp 10 (ofRules r)
+  if not ((length $ toMomentTuples $ matches x) == 26) then error "failed" else pure ()
 
 main' args = do
   hSetBuffering stdin NoBuffering
@@ -29,6 +39,8 @@ main' args = do
             [_fn] -> _fn
             _ -> "tests/a.rules"
   r <- TP.parseFile TP.rules fn
+  let x = fixUp 10 (ofRules r)
+  if not ((length $ toMomentTuples $ matches x) == 26) then error "failed" else pure ()
   go [ofRules r]
 
 go now@(s:history) = do

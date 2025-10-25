@@ -50,14 +50,6 @@ data Term
   | TermFn Sym [Term]
   deriving (Show, Eq, Ord)
 
-instance PP Term where
-  pp (TermVar v) = v
-  pp (TermLit l) = pp l
-  pp (TermPred p) = pp p
-  pp (TermPosPred p) = "+" <> pp p
-  pp (TermQuery ts) = pwrap $ concatMap pp ts
-  pp (TermFn x ts) = x <> pwrap (intercalate "," $ map pp ts)
-
 -- TODO embed lit in value
 valueOfLit (LitInt i) = ValInt i
 valueOfLit (LitBool i) = ValBool i
@@ -130,6 +122,9 @@ pwrap x = "(" <> x <> ")"
 -- instance Show Tuple where
 --   show (Tuple p ts) = pwrap $ show p <> " " <> unwords (map show ts)
 
+instance PP Int where
+  pp  = show
+
 instance PP Literal where
   pp = pp . valueOfLit
 
@@ -159,5 +154,15 @@ instance PP Tuple where
 instance (PP a, PP b) => PP (a, b) where
   pp (a,b) = "(" <> pp a <> ", " <> pp b <> ")"
 
-instance PP Int where
-  pp  = show
+instance PP Term where
+  pp (TermVar v) = v
+  pp (TermLit l) = pp l
+  pp (TermPred p) = pp p
+  pp (TermPosPred p) = "+" <> pp p
+  pp (TermQuery ts) = pwrap $ concatMap pp ts
+  pp (TermFn x ts) = x <> pwrap (intercalate "," $ map pp ts)
+
+instance PP [Term] where pp = unwords . map pp
+
+instance PP CorePattern where
+  pp (CorePattern p ts) = intercalate " " (pp p : map pp ts)

@@ -12,7 +12,11 @@ import Types
 import Binding (Binding)
 import qualified Binding as B
 
-pattern MomentTuple pred par it st vs = Tuple (Core pred (ValEpisode par : ValMoment it st : vs)) (ValBool True)
+pattern MomentTuple pred par it st vs =
+  Tuple (Core pred (ValEpisode par : ValMoment it st : vs)) (ValBool True)
+
+pattern LocalTuple scope pred vs <-
+  Tuple (Core pred (ValEpisode scope : _ : vs)) (ValBool True)
 
 data ScopedPattern = ScopedPattern
   { s_scope :: Term
@@ -39,7 +43,7 @@ data StoryRec = StoryRec
   deriving (Show, Eq)
 
 instance PP ScopedPattern where
-  pp (ScopedPattern _ _ s (CorePattern p ts)) = pp s <> intercalate " " (pp p : map pp ts)
+  pp (ScopedPattern _ _ s p) = pp s <> pp p
 
 instance PP Operation where
   pp (Query _ p) = pp p

@@ -31,16 +31,24 @@ data S
   deriving (Eq, Show)
 
 instance PP TScopedPattern where
-  pp (TScopedPattern _ _ s (CorePattern p ts)) = pp s <> (pp p <> concatMap pp ts)
+  pp (TScopedPattern _ _ s p) = pp s <> pp p
+
+instance PP IOExpr where
+  pp =
+    let ppQs = intercalate ", " . map pp
+    in \case
+         IOExpr l [] -> ppQs l
+         IOExpr l r -> ppQs l <> " -> " <> ppQs r
 
 instance PP S where
   pp (Query q) = concatMap pp q
   pp (SingleQuery p Nothing) = pp p
-  pp (Posit p Nothing) = pp p
-  pp (Posit p _) = pp p <> "{...}"
+  pp (Posit (TScopedPattern _ _ _ p) Nothing) = "+" <> pp p
+  pp (Posit (TScopedPattern _ _ _ p) (Just b)) = pp p <> "{" ++ pp b ++ "}"
+  pp (Choose' t s) = "?[" <> pp t <> "]" <> pwrap (pp s)
   pp x = show x
 
-instance PP Story where pp = intercalate "," . map pp
+instance PP Story where pp = intercalate ", " . map pp
 
 type Story = [S]
 

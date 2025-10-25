@@ -24,14 +24,6 @@ notComment s =
 
 removeLineComment = takeWhile (/= '#')
 
-ppStory (st) = do
-  putStrLn "Story"
-  mapM_ putStrLn $ map (\s -> "  " <> show s) st
-ppStoryDef (StoryDef st) = do
-  putStrLn "Story"
-  mapM_ putStrLn $ map (\s -> "  " <> show s) st
-ppStoryDef (SADDef st) = putStrLn $ show st -- todo
-
 toStory (StoryDef s) = Just s
 toStory _ = Nothing
 
@@ -48,8 +40,7 @@ loadFile f = do
   let rules = concat $ mapMaybe toRule defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
   stories'' <- mapM convert stories'
-  liftIO $ mapM_ ppStory stories'
-  liftIO $ mapM_ print stories''
+  liftIO $ mapM_ (putStrLn . pp) stories'
   loadCore stories'' rules
   pure commands
 
