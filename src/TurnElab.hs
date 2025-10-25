@@ -17,7 +17,7 @@ toCore :: Story -> C.Story
 toCore = map go
   where
     go (SingleQuery pat Nothing) =
-      case m_stage pat of
+      case s_stage pat of
         Fact -> C.Query C.ObjectQuery (convertPattern pat)
         _ -> C.Query (C.EpisodeQuery 0) (convertPattern pat)
     go (Posit pat Nothing) = C.Posit (convertPattern pat)
@@ -29,17 +29,17 @@ toCore = map go
     go (Stop _) = error "todo"
     go c = error $ "incorrect:\n" <> show c
 
-convertPattern :: TScopedPattern -> C.ScopedPattern
-convertPattern (TScopedPattern (Just t1) (Just t2) phase pat) = C.ScopedPattern t1 t2 phase pat
+convertPattern :: ScopedPattern -> C.ScopedPattern
+convertPattern (ScopedPattern (Just t1) (Just t2) phase pat) = C.ScopedPattern t1 t2 phase pat
 
 -- flattenStory :: MonadState (DbStateRec Db) m => Term -> Story -> m Story
 flattenStory root = (concat <$>) . mapM (flattenStmt root)
 
-flattenPattern par (TScopedPattern sc it phase p) = do
+flattenPattern par (ScopedPattern sc it phase p) = do
   let sc' = Just $ fromMaybe par sc
   itVar <- elabVar it
   let it' = Just itVar
-  let mp' = TScopedPattern sc' it' phase p
+  let mp' = ScopedPattern sc' it' phase p
   pure (mp', itVar)
 
 -- elabVar :: MonadState (DbStateRec Db) m => Maybe Term -> m Term
@@ -108,9 +108,9 @@ ofAtoms :: [P.Atom Term] -> Story
 ofAtoms = map ok
   where
     ok (P.Atom (Pred ('+':p)) ts) =
-      Posit (TScopedPattern Nothing Nothing Pre (CorePattern (Pred p) (map fix ts))) Nothing
+      Posit (ScopedPattern Nothing Nothing Pre (CorePattern (Pred p) (map fix ts))) Nothing
     ok (P.Atom p ts) =
-      SingleQuery (TScopedPattern Nothing Nothing Fact (CorePattern p (map fix ts))) Nothing
+      SingleQuery (ScopedPattern Nothing Nothing Fact (CorePattern p (map fix ts))) Nothing
     fix (P.Term a) = a
     fix (P.TermVar v) = TermVar v
 

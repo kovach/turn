@@ -9,11 +9,11 @@ import qualified Core as C
 import Core (DbEntry(..))
 import Derive
 
-data TScopedPattern = TScopedPattern
-  { m_scope :: Maybe Term
-  , m_id :: Maybe Term
-  , m_stage :: Phase
-  , m_pattern :: CorePattern }
+data ScopedPattern = ScopedPattern
+  { s_scope :: Maybe Term
+  , s_id :: Maybe Term
+  , s_stage :: Phase
+  , s_pattern :: CorePattern }
   deriving (Eq, Show)
 
 type Query = [Term]
@@ -23,15 +23,15 @@ data IOExpr = IOExpr [Query] [Query]
 
 data S
   = Query Query
-  | SingleQuery TScopedPattern (Maybe Story)
-  | Posit TScopedPattern (Maybe IOExpr)
+  | SingleQuery ScopedPattern (Maybe Story)
+  | Posit ScopedPattern (Maybe IOExpr)
   | Choose' Term Story
   | Sub Story
   | Stop (Maybe Term)
   deriving (Eq, Show)
 
-instance PP TScopedPattern where
-  pp (TScopedPattern _ _ s p) = pp s <> pp p
+instance PP ScopedPattern where
+  pp (ScopedPattern _ _ s p) = pp s <> pp p
 
 instance PP IOExpr where
   pp =
@@ -43,8 +43,8 @@ instance PP IOExpr where
 instance PP S where
   pp (Query q) = concatMap pp q
   pp (SingleQuery p Nothing) = pp p
-  pp (Posit (TScopedPattern _ _ _ p) Nothing) = "+" <> pp p
-  pp (Posit (TScopedPattern _ _ _ p) (Just b)) = pp p <> "{" ++ pp b ++ "}"
+  pp (Posit (ScopedPattern _ _ _ p) Nothing) = "+" <> pp p
+  pp (Posit (ScopedPattern _ _ _ p) (Just b)) = pp p <> "{" ++ pp b ++ "}"
   pp (Choose' t s) = "?[" <> pp t <> "]" <> pwrap (pp s)
   pp x = show x
 

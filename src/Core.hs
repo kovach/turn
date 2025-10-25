@@ -15,8 +15,8 @@ import qualified Binding as B
 pattern MomentTuple pred par it st vs =
   Tuple (Core pred (ValEpisode par : ValMoment it st : vs)) (ValBool True)
 
-pattern LocalTuple scope pred vs <-
-  Tuple (Core pred (ValEpisode scope : _ : vs)) (ValBool True)
+pattern LocalTuple scope pred vs w <-
+  Tuple (Core pred (ValEpisode scope : _ : vs)) w
 
 data ScopedPattern = ScopedPattern
   { s_scope :: Term
@@ -168,11 +168,11 @@ evalFn "mul" [a,b] = a `valMul` b
 evalFn x _ = error $ "undefined fn: " <> x
 
 -- TODO names
-substitute :: Binding -> CorePattern -> Core
-substitute b (CorePattern p ts) = Core p (map (subTerm b) ts)
+subCore :: Binding -> CorePattern -> Core
+subCore b (CorePattern p ts) = Core p (map (subTerm b) ts)
 
-substitute' :: Binding -> Pattern -> Tuple
-substitute' b (Pattern core w) = Tuple (substitute b core) (subTerm b w)
+subPattern :: Binding -> Pattern -> Tuple
+subPattern b (Pattern core w) = Tuple (subCore b core) (subTerm b w)
 
 -- succeeds if term scope is a prefix of value scope
 unifyMomentScope :: Binding -> Term -> Value -> Maybe Binding
@@ -245,7 +245,7 @@ stepOperation b p k =
   case p of
     Posit (ScopedPattern par (TermVar itVar) ph pat) -> do
       let ValEpisode parVal = subTerm b par
-      name <- insertMoment ph parVal (substitute b pat)
+      name <- insertMoment ph parVal (subCore b pat)
       let b' = B.extend b itVar (ValEpisode name)
       pure (continue [b'])
     Posit e -> error $ "bad posit: " <> show e

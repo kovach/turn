@@ -68,7 +68,7 @@ phase = (char '<' *> pure T.Pre) <|>
 
 -- ~foo -- all parts optional
 -- ~[scope]foo[it] |stage| { story }
-momentPattern :: Bool -> Parser E.TScopedPattern
+momentPattern :: Bool -> Parser E.ScopedPattern
 momentPattern isPosit = do
   mmark <- optional phase
   let defaultMark = if isPosit then T.Pre else T.Fact
@@ -77,7 +77,7 @@ momentPattern isPosit = do
   p <- pred
   it <- optional (brackets term)
   ts <- many (ws1 *> term)
-  pure $ E.TScopedPattern sc it mark (T.CorePattern p ts)
+  pure $ E.ScopedPattern sc it mark (T.CorePattern p ts)
 
 -- [T]foo[It] X
 stmt :: Parser E.S

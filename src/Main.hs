@@ -31,7 +31,7 @@ testDistance = do
   let fn = "tests/a.rules"
   r <- TP.parseFile TP.rules fn
   let x = fixUp 10 (ofRules r)
-  if not ((length $ toMomentTuples $ matches x) == 26) then error "failed" else pure ()
+  if not ((length $ toMomentTuples $ matches x) == 26) then error "failed" else putStrLn "sad unit test ok"
 
 main' args = do
   hSetBuffering stdin NoBuffering
@@ -52,3 +52,6 @@ go now@(s:history) = do
     'q' -> putStrLn ": done"
     _   -> putStrLn ": same" >> go now
 go [] = error "requires initial state"
+
+ppp :: PP a => a -> IO ()
+ppp = putStrLn . pp

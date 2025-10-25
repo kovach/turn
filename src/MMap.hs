@@ -1,32 +1,49 @@
-module MMap where
+module MMap
+  ( MMap
+  , keys
+  , mapWithKey
+  , empty
+  , singleton
+  , null
+  , toList
+  , fromList
+  , lookup
+  , insert
+  )
+where
 
+import Prelude hiding (null, lookup)
+import Data.Maybe
 import qualified Data.Map as M
 
 newtype MMap k v = MMap (M.Map k v)
   deriving (Show, Eq, Ord)
 
-insertM :: (Ord k, Semigroup v) => M.Map k v -> k -> v -> M.Map k v
-insertM m k v = M.alter (\case
+insert' :: (Ord k, Semigroup v) => k -> v -> M.Map k v -> M.Map k v
+insert' k v m = M.alter (\case
   Nothing -> Just v
   Just v' -> Just $ v' <> v) k m
 
 instance (Ord k, Semigroup v) => Semigroup (MMap k v) where
-  (MMap a) <> (MMap b) = MMap $ M.foldlWithKey' insertM a b
+  (MMap a) <> (MMap b) = MMap $ M.foldrWithKey insert' a b
 instance (Ord k, Semigroup v) => Monoid (MMap k v) where
   mempty = MMap M.empty
 
-lookup k (MMap m) = M.lookup k m
 keys (MMap m) = M.keys m
 mapWithKey f (MMap m) = M.mapWithKey f m
 foldlWithKey' f a (MMap m) = M.foldlWithKey' f a m
 empty = MMap M.empty
 singleton k v = MMap $ M.singleton k v
 null (MMap m) = M.null m
-
-add :: (Ord k, Semigroup v) => MMap k v -> k -> v -> MMap k v
-add (MMap m) k v = MMap (insertM m k v)
-
-fromList :: (Ord k, Semigroup v) => [(k,v)] -> MMap k v
-fromList = MMap . foldl' (\m (k,v) -> insertM m k v) M.empty
-
 toList (MMap m) = M.toList m
+
+-- Differences in type or behavior from standard Map interface --
+fromList :: (Ord k, Semigroup v) => [(k, v)] -> MMap k v
+fromList = MMap . foldr (uncurry insert') M.empty
+
+lookup :: (Ord k, Monoid v) => k -> MMap k v -> v
+lookup k (MMap m) = fromMaybe mempty $ M.lookup k m
+
+insert :: (Ord k, Semigroup v) => k -> v -> MMap k v -> MMap k v
+insert k v (MMap m) = MMap (insert' k v m)
+-- end --
