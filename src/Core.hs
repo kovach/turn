@@ -5,8 +5,6 @@ import Data.List hiding (insert, delete)
 import Data.Maybe
 import Control.Monad
 import Control.Monad.State
-import System.IO
-import System.Environment
 
 import Types
 import Binding (Binding)
@@ -50,6 +48,7 @@ instance PP ScopedPattern where
 instance PP Operation where
   pp (Query _ p) = pp p
   pp (Posit p) = pp p
+  pp (Choose' t (Right ps)) = "?[" <> pp t <> "]" <> pwrap (unwords $ map pp ps)
   pp x = show x
 
 instance PP Story where pp = intercalate ", " . map pp

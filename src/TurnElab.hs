@@ -1,11 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 module TurnElab where
 
-import Control.Monad.State
 import Data.Maybe
 
 import Types
-import Core (Db, DbStateRec, freshVar)
 import qualified Core as C
 import Turn
 import qualified Parse as P
@@ -43,7 +41,7 @@ flattenPattern par (ScopedPattern sc it phase p) = do
   pure (mp', itVar)
 
 -- elabVar :: MonadState (DbStateRec Db) m => Maybe Term -> m Term
-elabVar Nothing = freshVar
+elabVar Nothing = C.freshVar
 elabVar (Just v) = pure v
 
 -- needed?

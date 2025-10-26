@@ -10,9 +10,8 @@ import Prelude hiding (pred)
 import qualified Data.Set as S
 import Data.Set (Set)
 import qualified MMap as M
-import MMap (MMap(..))
+import MMap (MMap)
 import Data.Maybe
-import Data.List
 import Data.Function ((&))
 import Control.Monad (foldM)
 
@@ -70,7 +69,7 @@ instance PP Rule where pp = show
 instance PP Struct where
   pp Struct{ matches } =
     let reduced  = (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
-        -- matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
+        matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
         -- seen'    = [":"] <> (map show $ S.toList seen)
      in unlines $ "Struct:" : map ("  " <>) reduced
 --

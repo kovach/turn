@@ -17,12 +17,8 @@
 # TODO: mark : *{last} / * / *.
 row R, col C, +mark 'empty R C.
 
-#  Note: it is possible to implement loops in Turn,
-#    which could be used for games with large
-#    or dynamically sized boards.
-
 # on your turn, choose an empty square and mark it with your symbol
-~turn { you M, ?[M](mark 'empty R C), +mark M R C }.
+~turn { you M, ?[M](mark 'empty R C), +mark M R C }. # TODO: make the mark global
 
 # if three cells in a row are marked the same, that player wins
 [
@@ -30,6 +26,8 @@ row R, col C, +mark 'empty R C.
   mark M 1 R, mark M 2 R, mark M 3 R -- win M.  # columns
   mark M 1 1, mark M 2 2, mark M 3 3 -- win M.  # diagonal
   mark M 1 3, mark M 2 2, mark M 3 1 -- win M.  # diagonal
+
+  player P, win P -- winner P. # emptiness is not a winner
 ].
 ---
 1. # create players and turn
@@ -48,10 +46,16 @@ opt 2 [N: 1] [N: 2] [N: 3]. # create board
 2.
 assert 12.
 2.
-2.
-2.
-2.
-2.
-2.
-2.
-2.
+  2.
+    2. 2. 2.
+  2.
+    2. 2. 2.
+  2.
+    2. 2. 2.
+go 40. 2. # TODO avoid dependence on timestamp id
+  3.
+  opt 3 [R: 2 C: 2].
+  3.
+go 77.
+1. 2. 2. 2. 2.
+go 82. # ~turn 2

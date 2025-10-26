@@ -3,16 +3,9 @@ module DeriveTest where
 import System.IO
 import System.Environment
 import Prelude hiding (Word, lex)
-import qualified Data.Map as M
-import Data.Map (Map)
-import Data.List
-import Control.Monad
-import GHC.Stack
 import Control.Monad.State
 
 import Types
-import ParserCombinator
-import qualified Parse as P
 import qualified TurnParser as TP
 import Turn
 import Derive

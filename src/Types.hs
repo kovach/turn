@@ -122,6 +122,7 @@ instance Num Term where
 instance Semigroup Value where
   (ValInt i) <> (ValInt j) = ValInt (i+j)
   (ValMin i) <> (ValMin j) = ValMin (min i j)
+  (ValBool i) <> (ValBool j) = ValBool (i || j)
   a <> b = error $ "todo: " <> show a <> ", " <> show b
 
 valMul (ValInt i) (ValInt j) = ValInt (i*j)

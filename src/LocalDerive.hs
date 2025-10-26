@@ -1,16 +1,6 @@
 module LocalDerive where
 
-import qualified Data.Set as S
-import Data.Set (Set)
-import qualified MMap as M
-import MMap (MMap)
-import Data.Maybe
-import Data.List
-import Control.Monad (foldM)
-
 import Types
-import Binding (Binding)
-import qualified Binding as B
 import Core hiding (step, fresh, freshVar)
 import Derive
 

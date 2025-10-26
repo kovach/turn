@@ -31,7 +31,7 @@ refers ts (Binding _ ds) = ts `elem` ds
 instance PP Binding where
   pp (Binding bs _) = unwords $
     ["{"]
-    <> map (\(k, v) -> k <> ": " <> show v) (reverse bs)
+    <> map (\(k, v) -> k <> ": " <> pp v) (reverse bs)
     <> ["}"]
 
 join :: Binding -> Binding -> Maybe Binding
