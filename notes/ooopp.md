@@ -1,8 +1,8 @@
 # Intro
-The project implements a parsing algorithm for a neat query syntax.
-This readme describes how to arrive at it by taking a series of small steps starting from traditional logic program syntax.
+This project includes a parsing algorithm for an unusual query syntax ("out-of-order predicate parsing").
+The following explains how to arrive at it by taking a series of small steps starting from traditional logic program syntax.
 
-`src/Main.hs` has the reference implementation.
+`../src/Parse.hs` has the reference implementation.
 
 # Prolog Syntax
 I want to know about all the cats that are on shelves:
@@ -17,6 +17,8 @@ cat(X), on(X, Y), shelf(Y)
 cat X, on X Y, shelf Y
 ```
 
+Self-explanatory.
+
 ## Record arities, elide commas
 
 ```
@@ -25,6 +27,7 @@ cat X on X Y shelf Y
 ```
 
 You could call a set of predicates and their arities a *schema*.
+Commas are still useful for readability, but they are optional.
 
 # Allow unary predicates in place of variables
 
@@ -54,7 +57,7 @@ The final result is a series of *atoms*: fully applied predicates.
 # Allow argument re-ordering
 
 ```
-cat X X on Y shelf Y
+cat X, X on Y, shelf Y
 ```
 
 or
