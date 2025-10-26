@@ -40,7 +40,7 @@ data Struct = Struct
   deriving (Eq, Show)
 
 type DbFn = Pred -> [Tuple]
--- end --
+--
 
 --
 -- operation summary:
@@ -73,7 +73,7 @@ instance PP Struct where
         matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
         seen'    = [":"] <> (map show $ S.toList seen)
      in unlines $ "Struct:" : map ("  " <>) reduced
--- end --
+--
 
 -- Setup --
 emptyStruct :: Struct
@@ -90,7 +90,7 @@ initRules s@Struct{rules} = s { matches = matches', rules = rules' }
     (initializers, rules') = S.partition isInit rules
     matchInitializer rule = [ Match [] (Atom B.empty pos) | pos <- positions rule ]
     matches' = S.fromList $ concatMap matchInitializer initializers
--- end --
+--
 
 -- Core Functions --
 applyRules :: Set Rule -> Tuple -> DbFn -> Matches
@@ -142,7 +142,7 @@ step s@Struct{ rules, matches } = s
     matches2 = foldl' processTuple matches1 newTuples
     processTuple :: Matches -> Tuple -> Matches
     processTuple m t = m <> applyRules rules t (dbOf m)
--- end --
+--
 
 -- Rule operations --
 findZippers :: Pred -> [Pattern] -> [RuleZipper]
@@ -172,7 +172,7 @@ solveQuery :: DbFn -> [Pattern] -> Tuple -> [DepBinding]
 solveQuery db p t =
   findZippers (tuplePred t) p
   & concatMap (solveQueryZ t db B.empty)
--- end --
+--
 
 -- External interface --
 toMatch :: Tuple -> Match
@@ -192,9 +192,8 @@ fixUp limit s = let s' = step s in if s == s' then s else fixUp (limit-1) s'
 toMomentTuples :: Matches -> [Tuple]
 toMomentTuples = reduceAll
   .> M.toList
-  .> map (\(Core pred vs, w) -> (Core pred (ValEpisode [] : ValMoment [] Pre : vs),w))
   .> map toTuple
--- end --
+--
 
 -- not currently used:
 reduceCore :: Matches -> Core -> Value

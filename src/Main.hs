@@ -7,6 +7,7 @@ import Prelude hiding (Word, lex)
 import qualified Data.Map as M
 import Data.Map (Map)
 import Data.List
+import Control.Monad
 
 import Types
 import ParserCombinator
@@ -22,9 +23,7 @@ main :: IO ()
 --main = REPL.runTests
 --main = P.testFromFile
 --main = TM.main1
-main = do
-  testDistance
-  TM.main1
+main = testDistance >> TM.main1
 
 testDistance = do
   hSetBuffering stdin NoBuffering

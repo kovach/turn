@@ -4,8 +4,7 @@ module Types where
 
 import Data.String
 import Data.List
-
-(.>) = flip (.)
+import Control.Monad (foldM, mzero)
 
 type Error = String
 type Var = String
@@ -30,7 +29,9 @@ type Scope = [Id]
 
 data Literal
   = LitBool Bool | LitInt Int | LitMin Int
-  | LitSym Sym | LitScope Scope
+  | LitSym Sym
+  | LitScope Scope
+  | LitMoment Scope Phase
   deriving (Show, Eq, Ord)
 
 data Value = ValInt Int
@@ -56,12 +57,15 @@ valueOfLit (LitBool i) = ValBool i
 valueOfLit (LitMin i) = ValMin i
 valueOfLit (LitSym i) = ValSym i
 valueOfLit (LitScope i) = ValEpisode i
+valueOfLit (LitMoment i p) = ValMoment i p
 
 litOfValue (ValBool i) = LitBool i
 litOfValue (ValInt i) = LitInt i
 litOfValue (ValMin i) = LitMin i
 litOfValue (ValSym i) = LitSym i
 litOfValue (ValEpisode i) = LitScope i
+litOfValue (ValMoment i p) = LitMoment i p
+litOfValue e = error $ show e
 
 data Core = Core Pred [Value]
   deriving (Show, Eq, Ord)
@@ -69,19 +73,7 @@ data Core = Core Pred [Value]
 data Tuple = Tuple { core :: Core, weight :: Value }
   deriving (Show, Eq, Ord)
 
-boolean :: Core -> Tuple
-boolean c = Tuple c (ValBool True)
-
---data BasicTuple = BasicTuple Pred [Value]
---  deriving (Eq, Ord)
-
 type Timestamp = Int
-fakeTimestamp :: Timestamp
-fakeTimestamp = -1
-
-tuplePred (Tuple (Core p _) _) = p
-tuplePred (Tuple (Core p _) _) = p
-corePred (Core p _) = p
 
 data CorePattern = CorePattern Pred [Term]
   deriving (Show, Eq, Ord)
@@ -89,9 +81,34 @@ data CorePattern = CorePattern Pred [Term]
 data Pattern = Pattern CorePattern Term
   deriving (Show, Eq, Ord)
 
+blank :: Term
+blank = TermVar "_"
+
+boolean :: Core -> Tuple
+boolean c = Tuple c (ValBool True)
+
+fakeTimestamp :: Timestamp
+fakeTimestamp = -1
+
+tuplePred (Tuple (Core p _) _) = p
+tuplePred (Tuple (Core p _) _) = p
+corePred (Core p _) = p
+
 patternPred (Pattern (CorePattern p _) _)  = p
 
 rootScopeTerm = TermLit (LitScope [])
+
+scopeLE :: Scope -> Scope -> Bool
+scopeLE = isSuffixOf
+
+maxScope :: Scope -> Scope -> Maybe Scope
+maxScope s t | scopeLE s t = Just t
+maxScope s t | scopeLE t s = Just s
+maxScope _ _ = Nothing
+
+maximumScope :: [Scope] -> Maybe Scope
+maximumScope [] = Just []
+maximumScope x = foldM1 maxScope x
 
 instance Num Literal where
   fromInteger = LitInt . fromIntegral
@@ -122,14 +139,12 @@ pwrap x = "(" <> x <> ")"
 -- instance Show Tuple where
 --   show (Tuple p ts) = pwrap $ show p <> " " <> unwords (map show ts)
 
-instance PP Int where
-  pp  = show
-
-instance PP Literal where
-  pp = pp . valueOfLit
-
 class PP a where
   pp :: a -> String
+
+instance PP Int where pp = show
+
+instance PP Literal where pp = pp . valueOfLit
 
 instance PP Phase where
   pp Pre = "<"
@@ -166,3 +181,10 @@ instance PP [Term] where pp = unwords . map pp
 
 instance PP CorePattern where
   pp (CorePattern p ts) = intercalate " " (pp p : map pp ts)
+
+-- Utilities --
+(.>) = flip (.)
+
+foldM1 _ [] = mzero
+foldM1 f (x : xs) = foldM f x xs
+--

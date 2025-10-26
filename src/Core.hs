@@ -18,6 +18,8 @@ pattern MomentTuple pred par it st vs =
 pattern LocalTuple scope pred vs w <-
   Tuple (Core pred (ValEpisode scope : _ : vs)) w
 
+tupleParent (LocalTuple s _ _ _) = s
+
 data ScopedPattern = ScopedPattern
   { s_scope :: Term
   , s_id :: Term
@@ -84,6 +86,10 @@ blocksMoment :: StoryRec -> Timestamp -> Bool
 blocksMoment StoryRec{storyContext} ts =
   B.refers ts storyContext
 
+class Monad m => Counter m where
+  takeCounter :: m Int
+
+-- TODO
 fresh :: MonadState (DbStateRec db) m => m Int
 fresh = do
   v <- gets counter
@@ -92,15 +98,14 @@ fresh = do
 
 freshVar :: MonadState (DbStateRec db) m => m Term
 freshVar = do
-  v <- gets counter
-  modify $ \s -> s { counter = v + 1 }
-  pure $ TermVar (show v)
+  v <- fresh
+  pure $ TermVar ("v" <> show v)
 
 freshVar' :: MonadState (DbStateRec db) m => String -> m Term
-freshVar' s = do
+freshVar' str = do
   v <- gets counter
   modify $ \s -> s { counter = v + 1 }
-  pure $ TermVar ("_" <> s <> show v)
+  pure $ TermVar ("_" <> str <> show v)
 
 freshMomentId n = do
   v <- gets counter
@@ -165,6 +170,10 @@ subTerm _ _ = error "todo"
 
 evalFn "add" [a,b] = a <> b
 evalFn "mul" [a,b] = a `valMul` b
+evalFn "maxScope" vs =
+  case maximumScope (map (\case ValEpisode s -> s) vs) of
+    Just s -> ValEpisode s
+    Nothing -> error $ show vs
 evalFn x _ = error $ "undefined fn: " <> x
 
 -- TODO names
@@ -195,7 +204,7 @@ unifyVal subst (TermVar var) v =
     Nothing -> Just (B.extend subst var v)
     Just v' -> if v' == v then Just subst else Nothing
 unifyVal subst (TermLit l) v = if valueOfLit l == v then Just subst else Nothing
-unifyVal _ t _ = error $ "invalid pattern" <> show t
+unifyVal _ t _ = error $ "invalid pattern: " <> show t
 
 unifyCorePattern :: Binding -> CorePattern -> Core -> Maybe Binding
 unifyCorePattern b (CorePattern p ts) (Core p' vs) = do

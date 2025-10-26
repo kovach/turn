@@ -122,11 +122,3 @@ sch1 = P.toSchema
   , ("location", 2)
   , ("range", 3)
   ]
-
---toWords :: Query -> [P.Word Term]
---toWords = map ok
---  where
---    ok (TermPred p) = P.WPred p
---    ok (TermPosPred (Pred p)) = P.WPred (Pred $ "+" <> p)
---    ok t = P.WTerm (P.Term t)
-

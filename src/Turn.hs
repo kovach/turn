@@ -73,7 +73,8 @@ dbAddTuple :: DbEntry -> TheDb -> TheDb
 dbAddTuple e d = d
   { entries = e : entries d
   -- TODO: provenance info?
-  , derivations = fixUp 10 $ addAtom (C.removeScopeMoment $ entryTuple e) (derivations d) }
+  , derivations = fixUp 10 $ addAtom (entryTuple e) (derivations d) }
+  --, derivations = fixUp 10 $ addAtom (C.removeScopeMoment $ entryTuple e) (derivations d) }
 
 -- TODO: update derivations (not necessary?)
 dbDelete :: Timestamp -> TheDb -> (Tuple, TheDb)
@@ -84,8 +85,9 @@ dbDelete ts db@TheDb{ entries } =
 instance C.Db TheDb where
   dbInsert = dbAddTuple
   dbDelete = dbDelete
-  dbSize = length . entries
+  dbSize = length . toMomentTuples . matches . derivations
   dbEntries = entries
   dbQueryObjects db p b = mapMaybe (\e -> C.unifyMomPattern b e p) ts
     where
-      ts = entries db <> (db & derivations & matches & toMomentTuples & map (DbEntry fakeTimestamp))
+      ts = -- entries db <>
+        (db & derivations & matches & toMomentTuples & map (DbEntry fakeTimestamp))

@@ -3,25 +3,16 @@ module LocalDerive where
 import qualified Data.Set as S
 import Data.Set (Set)
 import qualified MMap as M
-import MMap (MMap(..))
+import MMap (MMap)
 import Data.Maybe
 import Data.List
-import Data.Function ((&))
 import Control.Monad (foldM)
 
 import Types
 import Binding (Binding)
 import qualified Binding as B
-import Core hiding (step)
+import Core hiding (step, fresh, freshVar)
 import Derive
-
-scopeLE :: Scope -> Scope -> Bool
-scopeLE = isSuffixOf
-
-maxScope :: Scope -> Scope -> Maybe Scope
-maxScope s t | scopeLE s t = Just t
-maxScope s t | scopeLE t s = Just s
-maxScope _ _ = Nothing
 
 consistent :: Tuple -> Tuple -> Bool
 consistent (LocalTuple e1 p1 _ _) (LocalTuple e2 p2 _ _) =
@@ -37,9 +28,13 @@ pairWise p = \case
 allConsistent :: Set Tuple -> Bool
 allConsistent = S.toList .> pairWise consistent
 
-maximumScope :: [Scope] -> Maybe Scope
-maximumScope [] = Nothing
-maximumScope (x:xs) = foldM maxScope x xs
+fresh :: Counter m => m Int
+fresh = takeCounter
+
+freshVar :: Counter m => m Term
+freshVar = do
+  v <- fresh
+  pure $ TermVar ("v" <> show v)
 
 -- make the rule match moment-tuples
 -- add scope, id vars to each lhs pattern
@@ -48,8 +43,15 @@ maximumScope (x:xs) = foldM maxScope x xs
 --   id: not needed before aggregation
 -- after aggregation, output moment-tuples:
 --   id: logically a set of atoms?
-localize :: Rule -> Rule
-localize = result
+localize :: Counter m => Rule -> m Rule
+localize (Rule l r) = do
+    (vs, l') <- unzip <$> mapM fix2 l
+    r' <- mapM (fix1 vs) r
+    pure $ Rule l' r'
   where
-    result = undefined
-    lhs ps = undefined
+    maxTerm vs = TermFn "maxScope" vs
+    fix1 svars (Pattern (CorePattern pred vs) w) = do
+      pure $ Pattern (CorePattern pred (maxTerm svars : TermLit (LitMoment [] Pre) : vs)) w
+    fix2 (Pattern (CorePattern pred vs) w) = do
+      v1 <- freshVar
+      pure $ (v1, Pattern (CorePattern pred (v1 : blank : vs)) w)

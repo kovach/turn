@@ -16,6 +16,7 @@ import Core
 import Turn
 import TurnElab
 import qualified Derive as D
+import LocalDerive
 
 notComment s =
   case dropWhile (== ' ') s of
@@ -40,22 +41,25 @@ loadFile f = do
   let rules = concat $ mapMaybe toRule defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
   stories'' <- mapM convert stories'
-  liftIO $ mapM_ (putStrLn . pp) stories'
+  liftIO $ mapM_ (putStrLn . show) stories'
   loadCore stories'' rules
   pure commands
 
 loadCore stories rules = do
   let stories' = map (StoryRec B.empty) stories
-  modify $ \s -> s { stories = stories', db = (db s) { derivations = D.ofRules rules } }
+  rules1 <- mapM localize rules
+  modify $ \s -> s
+    { stories = stories'
+    , db = (db s) { derivations = D.ofRules rules1 } }
 
 emptyState = DbStateRec
     { counter=0
     , db= TheDb [] D.emptyStruct
     , stories= [] }
 
-main1 :: IO ()
-main1 = do
-  a <- getArgs
+main1 = getArgs >>= main2
+
+main2 a = do
   let fn = case a of
              [fn_] -> fn_
              _ ->  "tests/ttt2.t"
@@ -64,6 +68,13 @@ main1 = do
   -- _ <- evalStateT (loadFile f) emptyState
   evalStateT (main' f) emptyState
   pure ()
+
+-- TODO
+instance Counter ((StateT (DbStateRec TheDb) IO)) where
+  takeCounter = do
+    v <- gets counter
+    modify $ \s -> s { counter = v + 1 }
+    pure v
 
 main' :: String -> StateT (DbStateRec TheDb) IO ()
 main' f = do

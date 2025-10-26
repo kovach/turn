@@ -26,7 +26,6 @@ row R, col C, +mark 'empty R C.
 
 # if three cells in a row are marked the same, that player wins
 [
-  col M -- foo M.
   mark M R 1, mark M R 2, mark M R 3 -- win M.  # rows
   mark M 1 R, mark M 2 R, mark M 3 R -- win M.  # columns
   mark M 1 1, mark M 2 2, mark M 3 3 -- win M.  # diagonal
