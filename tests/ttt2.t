@@ -14,7 +14,7 @@
 @range 1 3 N, +row N, +col N.
 
 # each cell on the board is initially empty
-# mark : *{last} / * / *.
+# TODO: mark : *{last} / * / *.
 row R, col C, +mark 'empty R C.
 
 #  Note: it is possible to implement loops in Turn,
@@ -47,3 +47,11 @@ opt 2 [N: 1] [N: 2] [N: 3]. # create board
 2.
 2.
 assert 12.
+2.
+2.
+2.
+2.
+2.
+2.
+2.
+2.

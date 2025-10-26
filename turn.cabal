@@ -57,9 +57,10 @@ executable turn
     main-is:          Main.hs
 
     -- Modules included in this executable, other than Main.
-    other-modules: Types, ParserCombinator, Binding
-      , Parse, Core, Turn, TurnParser, TurnMain, TurnElab
-      , MMap, Derive, LocalDerive
+    other-modules: ParserCombinator, Types, Parse, Binding, Core
+      , Turn, TurnParser, TurnElab
+      , TurnMain
+      , MMap, Derive, LocalDerive, DeriveTest
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
@@ -70,10 +71,7 @@ executable turn
                       text,
                       stm,
                       containers,
-                      split,
-                      diagrams,
-                      diagrams-lib,
-                      diagrams-pgf
+                      split
 
     -- Directories containing source files.
     hs-source-dirs:   src
@@ -81,4 +79,4 @@ executable turn
     -- Base language which the package is written in.
     default-language: GHC2024
 
-    ghc-options: -Wno-missing-signatures
+    ghc-options: -Wno-missing-signatures -fprof-auto -rtsopts

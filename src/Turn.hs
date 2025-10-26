@@ -3,6 +3,7 @@ module Turn where
 import Data.List
 import Data.Maybe
 import Data.Function ((&))
+import Control.Monad.State
 
 import Types
 import qualified Core as C
@@ -68,6 +69,18 @@ instance PP TheDb where
     let a = unlines . map pp . entries $ d
         b = pp (derivations d)
     in a <> "\n" <> b
+
+-- TODO
+instance Monad m => C.Counter ((StateT (C.DbStateRec TheDb) m)) where
+  takeCounter = do
+    v <- gets C.counter
+    modify $ \s -> s { C.counter = v + 1 }
+    pure v
+
+emptyState = C.DbStateRec
+    { counter =0
+    , db = TheDb [] emptyStruct
+    , stories = [] }
 
 dbAddTuple :: DbEntry -> TheDb -> TheDb
 dbAddTuple e d = d

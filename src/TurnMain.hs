@@ -7,6 +7,7 @@ import System.IO
 import System.Environment
 import Data.List
 import Data.Maybe
+import GHC.Stack
 
 import Types
 import qualified Binding as B
@@ -40,7 +41,7 @@ loadFile f = do
   let stories = mapMaybe toStory defs
   let rules = concat $ mapMaybe toRule defs
   stories' <- mapM (flattenStory rootScopeTerm) stories
-  stories'' <- mapM convert stories'
+  stories'' <- mapM convert stories' -- TODO: flatten isn't recursing correctly
   liftIO $ mapM_ (putStrLn . show) stories'
   loadCore stories'' rules
   pure commands
@@ -52,13 +53,9 @@ loadCore stories rules = do
     { stories = stories'
     , db = (db s) { derivations = D.ofRules rules1 } }
 
-emptyState = DbStateRec
-    { counter=0
-    , db= TheDb [] D.emptyStruct
-    , stories= [] }
-
 main1 = getArgs >>= main2
 
+main2 :: HasCallStack => [String] -> IO ()
 main2 a = do
   let fn = case a of
              [fn_] -> fn_
@@ -68,13 +65,6 @@ main2 a = do
   -- _ <- evalStateT (loadFile f) emptyState
   evalStateT (main' f) emptyState
   pure ()
-
--- TODO
-instance Counter ((StateT (DbStateRec TheDb) IO)) where
-  takeCounter = do
-    v <- gets counter
-    modify $ \s -> s { counter = v + 1 }
-    pure v
 
 main' :: String -> StateT (DbStateRec TheDb) IO ()
 main' f = do

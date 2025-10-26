@@ -122,9 +122,9 @@ instance Num Term where
 instance Semigroup Value where
   (ValInt i) <> (ValInt j) = ValInt (i+j)
   (ValMin i) <> (ValMin j) = ValMin (min i j)
-  _ <> _ = error "todo"
+  a <> b = error $ "todo: " <> show a <> ", " <> show b
 
-valMul (ValInt i) (ValInt j) = ValMin (i*j)
+valMul (ValInt i) (ValInt j) = ValInt (i*j)
 valMul (ValMin i) (ValMin j) = ValMin (i+j)
 
 instance IsString Pred where

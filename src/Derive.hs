@@ -68,10 +68,10 @@ dbOf m =
 
 instance PP Rule where pp = show
 instance PP Struct where
-  pp Struct{matches, seen} =
+  pp Struct{ matches } =
     let reduced  = (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
-        matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
-        seen'    = [":"] <> (map show $ S.toList seen)
+        -- matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
+        -- seen'    = [":"] <> (map show $ S.toList seen)
      in unlines $ "Struct:" : map ("  " <>) reduced
 --
 
@@ -122,8 +122,9 @@ reduceAll = toAtoms -- project away dependencies
 
 -- Remove any match that depends on old weight value of tuple
 fixMatches :: Tuple -> Matches -> Matches
-fixMatches (Tuple core newWeight) = S.filter $
-  deps .> any (\(Tuple c w) -> c == core && w /= newWeight) .> not
+fixMatches (Tuple core newWeight) =
+     S.filter (deps .> any (\(Tuple c w) -> c == core && w /= newWeight) .> not)
+  .> S.filter (deps .> allConsistent)
 
 step :: Struct -> Struct
 step s@Struct{ rules, matches } = s
@@ -164,7 +165,7 @@ solveQueryZ t oldDb b0 (pre, at, post) = [([], b0)]
     newDb pred = if tuplePred t == pred then t : oldDb pred else oldDb pred
 
     joinMany d b p = mapMaybe (unifyPattern b p) (d . patternPred $ p)
-    joinOne pat b = mapMaybe (unifyPattern b pat) [t]
+    joinOne pat b  = mapMaybe (unifyPattern b pat) [t]
 
     fold f = flip $ foldM f
 
@@ -195,7 +196,24 @@ toMomentTuples = reduceAll
   .> map toTuple
 --
 
--- not currently used:
+-- Local derivation issues
+-- TODO: move to LocalDerive
+consistent :: Tuple -> Tuple -> Bool
+consistent (LocalTuple e1 p1 _ _) (LocalTuple e2 p2 _ _) =
+  (p1 /= p2 || e1 == e2) && isJust (maxScope e1 e2)
+consistent _ _ = False
+
+pairWise :: (a -> a -> Bool) -> [a] -> Bool
+pairWise p = \case
+  [] -> True
+  [_] -> True
+  (x:y:ys) -> p x y && pairWise p (y:ys)
+
+allConsistent :: [Tuple] -> Bool
+allConsistent = pairWise consistent
+--
+
+-- not currently used
 reduceCore :: Matches -> Core -> Value
 reduceCore matches c = w
   where
