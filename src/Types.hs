@@ -6,40 +6,38 @@ import Data.String
 import Data.List
 import Control.Monad (foldM, mzero)
 
+-- Types --
 type Error = String
 type Var = String
 data Pred = Pred String
           | ExtPred String -- needed?
-  deriving (Eq, Ord)
-
-predHasSlash (Pred s) = '/' `elem` s
-predHasSlash (ExtPred s) = '/' `elem` s
-instance Show Pred where
-  show (Pred s) = s
-  show (ExtPred s) = "@" <> s
+          | ScopedPred String String
+  deriving (Show, Eq, Ord)
 
 data Phase = Pre | Active | Done | Fact
   deriving (Eq, Show, Ord)
 
 type Sym = String
 type Id = String
-type Episode = Scope
+type EpisodeType = Id
+type Episode = [(Id, EpisodeType)]
+type Scope = Episode --
 type Moment = (Episode, Phase)
-type Scope = [Id]
 
 data Literal
   = LitBool Bool | LitInt Int | LitMin Int
   | LitSym Sym
-  | LitScope Scope
-  | LitMoment Scope Phase
+  | LitScope Episode
+  | LitMoment Moment
   deriving (Show, Eq, Ord)
 
 data Value = ValInt Int
            | ValMin Int
            | ValBool Bool
-           -- | ValLast Value
-           -- | ValMin Value
-           | ValSym Sym | ValEpisode Scope | ValMoment Scope Phase
+           -- | ValLast Value | ValMin Value
+           | ValSym Sym
+           | ValEpisode Episode
+           | ValMoment Moment
   deriving (Show, Eq, Ord)
 
 data Term
@@ -57,30 +55,35 @@ valueOfLit (LitBool i) = ValBool i
 valueOfLit (LitMin i) = ValMin i
 valueOfLit (LitSym i) = ValSym i
 valueOfLit (LitScope i) = ValEpisode i
-valueOfLit (LitMoment i p) = ValMoment i p
+valueOfLit (LitMoment m) = ValMoment m
 
 litOfValue (ValBool i) = LitBool i
 litOfValue (ValInt i) = LitInt i
 litOfValue (ValMin i) = LitMin i
 litOfValue (ValSym i) = LitSym i
 litOfValue (ValEpisode i) = LitScope i
-litOfValue (ValMoment i p) = LitMoment i p
+litOfValue (ValMoment m) = LitMoment m
 litOfValue e = error $ show e
 
-data Core = Core Pred [Value]
+data Core = Core { corePred :: Pred, coreValues :: [Value] }
   deriving (Show, Eq, Ord)
 
 data Tuple = Tuple { core :: Core, weight :: Value }
   deriving (Show, Eq, Ord)
 
-type Timestamp = Int
-
-data CorePattern = CorePattern Pred [Term]
+data CorePattern = CorePattern { corePatternPred :: Pred, coreTerms :: [Term] }
   deriving (Show, Eq, Ord)
 
 data Pattern = Pattern CorePattern Term
   deriving (Show, Eq, Ord)
 
+type Timestamp = Int
+--
+
+-- Values --
+predHasSlash (Pred s) = '/' `elem` s
+predHasSlash (ExtPred s) = '/' `elem` s
+predHasSlash (ScopedPred _ s) = '/' `elem` s
 blank :: Term
 blank = TermVar "_"
 
@@ -90,10 +93,7 @@ boolean c = Tuple c (ValBool True)
 fakeTimestamp :: Timestamp
 fakeTimestamp = -1
 
-tuplePred (Tuple (Core p _) _) = p
-tuplePred (Tuple (Core p _) _) = p
-corePred (Core p _) = p
-
+tuplePred = corePred . core
 patternPred (Pattern (CorePattern p _) _)  = p
 
 rootScopeTerm = TermLit (LitScope [])
@@ -114,8 +114,8 @@ instance Num Literal where
   fromInteger = LitInt . fromIntegral
 instance Num Value where
   fromInteger = ValInt . fromIntegral
-  a+b = a<>b
-  a*b = valMul a b
+  (+) = (<>)
+  (*) = valMul
 instance Num Term where
   fromInteger = TermLit . fromIntegral
 
@@ -127,6 +127,7 @@ instance Semigroup Value where
 
 valMul (ValInt i) (ValInt j) = ValInt (i*j)
 valMul (ValMin i) (ValMin j) = ValMin (i+j)
+valMul (ValBool i) (ValBool j) = ValBool (i && j)
 
 instance IsString Pred where
   fromString = Pred
@@ -136,9 +137,6 @@ instance IsString Term where
   fromString = TermLit . LitSym
 
 pwrap x = "(" <> x <> ")"
-
--- instance Show Tuple where
---   show (Tuple p ts) = pwrap $ show p <> " " <> unwords (map show ts)
 
 class PP a where
   pp :: a -> String
@@ -154,15 +152,17 @@ instance PP Phase where
   pp Fact = "."
 
 instance PP Pred where
-  pp (Pred p) = p
-  pp (ExtPred p) = "@" <> p
+  pp (Pred s) = s
+  pp (ExtPred s) = "@" <> s
+  pp (ScopedPred p s) = p <> "." <> s
 
 instance PP Value where
   pp (ValInt i) = show i
   pp (ValMin i) = "%" <> show i
   pp (ValSym i) = "'" <> i
   pp (ValEpisode i) = show i
-  pp (ValMoment s i) = pp i <> pp (ValEpisode s)
+  pp (ValMoment (m,p)) = pp p <> pp (ValEpisode m)
+  pp (ValBool i) = show i
 
 instance PP Tuple where
   pp (Tuple (Core p vs) w) = (pwrap $ unwords $ pp p : map pp vs) <> ":" <> show w
@@ -182,6 +182,7 @@ instance PP [Term] where pp = unwords . map pp
 
 instance PP CorePattern where
   pp (CorePattern p ts) = intercalate " " (pp p : map pp ts)
+--
 
 -- Utilities --
 (.>) = flip (.)

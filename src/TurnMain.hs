@@ -51,7 +51,7 @@ loadCore stories rules = do
   rules1 <- mapM localize rules
   modify $ \s -> s
     { stories = stories'
-    , db = (db s) { derivations = D.ofRules rules1 } }
+    , db = (db s) { derivations = D.fixUp 10 $ D.ofRules rules1 } }
 
 main1 = getArgs >>= main2
 
@@ -59,7 +59,7 @@ main2 :: HasCallStack => [String] -> IO ()
 main2 a = do
   let fn = case a of
              [fn_] -> fn_
-             _ ->  "tests/ttt2.t"
+             _ ->  "tests/ttt3.t"
   putStrLn $ "reading file: " <> fn
   f <- readFile fn
   -- _ <- evalStateT (loadFile f) emptyState

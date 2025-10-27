@@ -87,7 +87,6 @@ dbAddTuple e d = d
   { entries = e : entries d
   -- TODO: provenance info?
   , derivations = fixUp 10 $ addAtom (entryTuple e) (derivations d) }
-  --, derivations = fixUp 10 $ addAtom (C.removeScopeMoment $ entryTuple e) (derivations d) }
 
 -- TODO: update derivations (not necessary?)
 dbDelete :: Timestamp -> TheDb -> (Tuple, TheDb)

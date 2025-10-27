@@ -11,7 +11,11 @@ import qualified Binding as B
 import qualified Derive as D
 
 pred :: Parser T.Pred
-pred = (T.Pred <$> predicate) <|> (char '@' *> (T.ExtPred <$> predicate))
+pred = scoped <|> p <|> ext
+  where
+    p = T.Pred <$> predicate
+    ext = char '@' *> (T.ExtPred <$> predicate)
+    scoped = T.ScopedPred <$> predicate <*> (char '.' *> predicate)
 
 -- X | pred
 term :: Parser T.Term
@@ -128,7 +132,7 @@ inputFile :: Parser ([E.Definition], [C.Command])
 inputFile = do
   p <- program
   _ <- ws *> string "---" <* ws
-  c <- sepByTrailing (char '.' <* ws) command
+  c <- sepByTrailing (char '.' *> ws) command
   pure (p, c)
 
 parseFile p fn = do

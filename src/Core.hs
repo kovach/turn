@@ -10,8 +10,8 @@ import Types
 import Binding (Binding)
 import qualified Binding as B
 
-pattern MomentTuple pred par it st vs =
-  Tuple (Core pred (ValEpisode par : ValMoment it st : vs)) (ValBool True)
+pattern MomentTuple pred it st vs =
+  Tuple (Core pred (ValMoment (it, st) : vs)) (ValBool True)
 
 pattern LocalTuple scope pred vs w <-
   Tuple (Core pred (ValEpisode scope : _ : vs)) w
@@ -120,21 +120,34 @@ addScope :: Scope -> Core -> Core
 addScope s (Core p vs) = Core p (ValEpisode s : vs)
 
 addMoment :: Moment -> Core -> Core
-addMoment (ep,ph) (Core p vs) = Core p (ValMoment ep ph : vs)
+addMoment mom (Core p vs) = Core p (ValMoment mom : vs)
 
 -- tuple format:
 -- predicate [ parentScope, ... values ]
-insert :: (Db db, MonadState (DbStateRec db) m) => Scope -> Core -> m ()
-insert sc t = do
+insert :: (Db db, MonadState (DbStateRec db) m) => Core -> m ()
+insert t = do
   i <- fresh
-  modify $ \s -> s { db = dbInsert (DbEntry i (boolean $ addScope sc t)) (db s) }
+  modify $ \s -> s { db = dbInsert (DbEntry i (boolean $ t)) (db s) }
 
-insertMoment :: (Db db, MonadState (DbStateRec db) m) => Phase -> Scope -> Core -> m Scope
-insertMoment st parent t = do
+findContainer :: EpisodeType -> Episode -> Maybe Episode
+findContainer _ [] = Nothing
+findContainer ty e@((_, ty') : _) | ty == ty' = Just e
+findContainer ty (_ : r) = findContainer ty r
+
+insertMoment :: (Db db, MonadState (DbStateRec db) m) => Pred -> Phase -> Scope -> Core -> m Scope
+insertMoment pr st context t = do
+  let (parent, etype) =
+        case pr of
+          Pred p -> (context, p)
+          ScopedPred ty p -> do
+            case findContainer ty context of
+              Just context' -> (context', p)
+              Nothing -> error "bad scope"
+          ExtPred {} -> error "cannot insert into external predicate (?)"
   name <- freshMomentId "e"
-  let scopeId = name : parent
-  insert parent (addMoment (scopeId, st) $ t)
-  pure scopeId
+  let m = (name, etype) : parent
+  insert (addMoment (m, st) $ t)
+  pure m
 
 removeScopeMoment :: Tuple -> Tuple
 removeScopeMoment (Tuple (Core p (_ : _ : vs)) w) = Tuple (Core p vs) w
@@ -145,9 +158,9 @@ phaseSucc Active = Done
 phaseSucc _ = error ""
 
 insertSuccessor :: (Db db, MonadState (DbStateRec db) m) => Tuple -> m ()
-insertSuccessor (MomentTuple pr pval it stval vs) = do
+insertSuccessor (MomentTuple pr it stval vs) = do
   i <- fresh
-  modify $ \s -> s { db = dbInsert (DbEntry i (MomentTuple pr pval it (phaseSucc stval) vs)) (db s) }
+  modify $ \s -> s { db = dbInsert (DbEntry i (MomentTuple pr it (phaseSucc stval) vs)) (db s) }
 insertSuccessor e = error $ show e
 
 delete :: (Db db, MonadState (DbStateRec db) m) => Timestamp -> m Tuple
@@ -226,9 +239,9 @@ unifyPattern (deps, b0) (Pattern pat w) tup@(Tuple core wv) = do
 unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
 unifyMomPattern b entry (ScopedPattern sc it st p) =
   case entry of
-    (DbEntry ts (MomentTuple pr par itval stval vs)) -> do
+    (DbEntry ts (MomentTuple pr itval stval vs)) -> do
+      let par = tail itval
       let pval = ValEpisode par
-    -- (DbEntry ts (BasicTuple pr (pval : (ValMoment itval stval) : vs))) -> do
       guard (st == Fact || stval == st)
       b0 <- unifyMomentScope b sc pval -- todo
       b1 <- unifyVal b0 it (ValEpisode itval)
@@ -253,7 +266,7 @@ stepOperation b p k =
   case p of
     Posit (ScopedPattern par (TermVar itVar) ph pat) -> do
       let ValEpisode parVal = subTerm b par
-      name <- insertMoment ph parVal (subCore b pat)
+      name <- insertMoment (corePatternPred pat) ph parVal (subCore b pat)
       let b' = B.extend b itVar (ValEpisode name)
       pure (continue [b'])
     Posit e -> error $ "bad posit: " <> show e
@@ -334,7 +347,6 @@ step (Choose rule bindings) = do
         _ -> do
           putStories (pre <> [StoryRec b' os | b' <- bjoins [b] bindings] <> rest)
           notDone
-        _ -> error "todo"
     _ -> notDone -- incorrect
 
 step (Assert numTuples) = do

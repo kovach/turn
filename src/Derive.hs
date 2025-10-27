@@ -71,7 +71,7 @@ instance PP Struct where
     let reduced  = (map (pp . toTuple) $ M.toList $ reduceAll $ matches)
         matches' = (map (pp . evalAtom) $ S.toList $ toAtoms $ matches)
         -- seen'    = [":"] <> (map show $ S.toList seen)
-     in unlines $ "Struct:" : map ("  " <>) reduced
+     in unlines $ ("Struct[" <> show (length reduced) <> "]:") : map ("  " <>) reduced
 --
 
 -- Setup --

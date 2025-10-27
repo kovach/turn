@@ -32,4 +32,4 @@ localize (Rule l r) = do
       pure $ (v1, Pattern (CorePattern p (v1 : blank : vs)) w)
     maxTerm vs = TermFn "maxScope" vs
     fixHead svars (Pattern (CorePattern p vs) w) = pure $
-      Pattern (CorePattern p (maxTerm svars : TermLit (LitMoment [] Pre) : vs)) w
+      Pattern (CorePattern p (maxTerm svars : TermLit (LitMoment ([], Pre)) : vs)) w
