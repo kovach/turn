@@ -1,5 +1,5 @@
 # Intro
-This project includes a parsing algorithm for an unusual query syntax ("out-of-order predicate parsing").
+This project includes a parsing algorithm for an unusual query syntax ("out-of-order predicate syntax").
 The following explains how to arrive at it by taking a series of small steps starting from traditional logic program syntax.
 
 `../src/Parse.hs` has the reference implementation.
