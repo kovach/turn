@@ -1,23 +1,22 @@
 +game.
 
-# tic-tac-toe has two players called 'X' and 'O'
+# Tic-tac-toe has two players called 'X' and 'O'
 ~setup { +player 'X, +player 'O }.
 
 # 'O' takes the first turn
 ~game { +setup, +turn { you 'O } }.
 
-# players alternate turns
+# Players alternate turns
 ~setup { +you/them 'X 'O, +you/them 'O 'X }.
 
 >turn { you A }, A you/them B, +turn { you B }.
 
-# the board has 3 rows and 3 columns
+# The board has 3 rows and 3 columns
 #   comment: @range a b x is a builtin predicate
 #     true if a <= x <= b
 ~setup { @range 1 3 N, +row N, +col N }.
 
-
-# each cell on the board is initially empty
+# Each cell on the board is initially empty
 # TODO: mark : *{last} / * / *.
 ~setup { row R, col C, +game.mark 'empty R C }.
 
@@ -38,16 +37,17 @@
   player P, win P -- winner P.                  # emptiness is not a winner
 ].
 ---
-1. go 43. 2. 3. go 46.
+1. go 43.
+2. 3. go 46.
 1. 2. 2.
 4. 5. 5.
 6. opt 7 [N: 1] [N: 2] [N: 3]. # create board
 7. 7. 7.
 7. 7. 7.
 assert 14.
-7. 8. 8. 8.
-assert 15.
 #exit
+7. 8. 8. 8. # TODO: fix object scopes
+assert 15.
 1. # create players and turn
 1.
 1.

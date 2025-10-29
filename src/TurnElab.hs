@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module TurnElab where
+-- TODO: paper deadline disaster area
 
 import Data.Maybe
 
@@ -8,20 +9,21 @@ import qualified Core as C
 import Turn
 import qualified Parse as P
 
-convert s = toCore <$> flattenStory rootScopeTerm s
+convert s = toCore <$> flattenStory rootScopeTerm (map rewritePredicates s)
 
 -- assumes s has been flattened
 toCore :: Story -> C.Story
 toCore = map go
   where
-    go (SingleQuery pat Nothing) =
+    go (MomentQuery pat Nothing) =
       case s_stage pat of
-        Fact -> C.Query C.ObjectQuery (convertPattern pat)
+        -- Fact -> C.Query C.ObjectQuery (convertPattern pat)
         _ -> C.Query (C.EpisodeQuery 0) (convertPattern pat)
+    go (ObjectQuery pat) = C.Query C.ObjectQuery (convertObjectPattern pat)
     go (Posit pat Nothing) = C.Posit (convertPattern pat)
     go (Choose' act qs) = C.Choose' act (Right $ map fix qs)
       where
-        fix (SingleQuery pat Nothing) = convertPattern pat
+        fix (MomentQuery pat Nothing) = convertPattern pat
         fix e = error $ "todo: " <> show e
     go (Sub _) = C.Noop
     go (Stop _) = error "todo"
@@ -44,25 +46,38 @@ flattenPattern par (ScopedPattern sc it phase p) = do
 elabVar Nothing = C.freshVar
 elabVar (Just v) = pure v
 
--- needed?
---flattenQuery =  flattenStory . storyOfQuery
+-- make Posits place their data at the root scope, by default
+rewritePredicates = \case
+    Posit sp nested ->
+      let spp = s_pattern sp
+          pred' = fixPred (corePatternPred spp)
+      in Posit (sp { s_pattern =  spp { corePatternPred = pred' } }) nested
+    Query q -> Query $ map fixTerm q
+    s -> s
+  where
+    fixPred = \case
+      Pred p -> ScopedPred "" p
+      p -> p
+    fixTerm = \case
+      TermPosPred p -> TermPosPred $ fixPred p
+      t -> t
 
 -- todo: handle all terms
 -- flattenStmt :: MonadState (DbStateRec Db) m => Term -> S -> m Story
 flattenStmt root = \case
   Query q -> pure $ storyOfQuery q
-  SingleQuery pat ms -> do
-    (pat', it) <- flattenPattern root pat
+  MomentQuery pattern ms -> do
+    (pattern', it) <- flattenPattern root pattern
     is <- case ms of
       Nothing -> pure []
       Just s -> flattenStory it s
-    pure $ [SingleQuery pat' Nothing] <> is
-  Posit pat mio -> do
-    (pat', it) <- flattenPattern root pat
+    pure $ [MomentQuery pattern' Nothing] <> is
+  Posit pattern mio -> do
+    (pattern', it) <- flattenPattern root pattern
     is <- case mio of
       Nothing -> pure []
       Just s -> flattenIO it s
-    pure $ [Posit pat' Nothing] <> is
+    pure $ [Posit pattern' Nothing] <> is
   Choose' t s -> do
     s' <- flattenStory root s
     pure $ [Choose' t s']
@@ -77,12 +92,12 @@ flattenIO par (IOExpr pre post) = do
     a <- flattenStory par pre'
     b <- flattenStory par post'
     pure $ a <> b
-
   where
     fixPre (TermPred p : rest) = TermPosPred p : rest
     fixPre [] = []
     fixPost = id
 
+-- ! Apply OOOPS parsing
 storyOfQuery :: Query -> Story
 storyOfQuery q =
   let
@@ -108,7 +123,7 @@ ofAtoms = map ok
     ok (P.Atom (Pred ('+':p)) ts) =
       Posit (ScopedPattern Nothing Nothing Pre (CorePattern (Pred p) (map fix ts))) Nothing
     ok (P.Atom p ts) =
-      SingleQuery (ScopedPattern Nothing Nothing Fact (CorePattern p (map fix ts))) Nothing
+      MomentQuery (ScopedPattern Nothing Nothing Fact (CorePattern p (map fix ts))) Nothing
     fix (P.Term a) = a
     fix (P.TermVar v) = TermVar v
 

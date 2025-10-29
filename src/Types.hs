@@ -14,7 +14,7 @@ data Pred = Pred String
           | ScopedPred String String
   deriving (Show, Eq, Ord)
 
-data Phase = Pre | Active | Done | Fact
+data Phase = Pre | Active | Done
   deriving (Eq, Show, Ord)
 
 type Sym = String
@@ -96,7 +96,7 @@ fakeTimestamp = -1
 tuplePred = corePred . core
 patternPred (Pattern (CorePattern p _) _)  = p
 
-rootScopeTerm = TermLit (LitScope [])
+rootScopeTerm = TermLit (LitScope [("", "")])
 
 scopeLE :: Scope -> Scope -> Bool
 scopeLE = isSuffixOf
@@ -149,7 +149,7 @@ instance PP Phase where
   pp Pre = "<"
   pp Active = "~"
   pp Done = ">"
-  pp Fact = "."
+  -- pp Fact = "*"
 
 instance PP Pred where
   pp (Pred s) = s
@@ -182,6 +182,9 @@ instance PP [Term] where pp = unwords . map pp
 
 instance PP CorePattern where
   pp (CorePattern p ts) = intercalate " " (pp p : map pp ts)
+
+instance PP Pattern where
+  pp (Pattern c w) = pp c <> " -> " <> pp w
 --
 
 -- Utilities --

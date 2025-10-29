@@ -6,15 +6,22 @@ import Data.Function ((&))
 import Control.Monad.State
 
 import Types
-import qualified Core as C
+import Binding (Binding)
+import qualified Binding as B
 import Core (DbEntry(..))
+import qualified Core as C
 import Derive
 
-data ScopedPattern = ScopedPattern
+data MomentPattern = MomentPattern
   { s_scope :: Maybe Term
   , s_id :: Maybe Term
   , s_stage :: Phase
   , s_pattern :: CorePattern }
+  deriving (Eq, Show)
+
+data ObjectPattern = ObjectPattern
+  { o_scope :: Maybe Term
+  , o_pattern :: Pattern }
   deriving (Eq, Show)
 
 type Query = [Term]
@@ -23,16 +30,17 @@ data IOExpr = IOExpr [Query] [Query]
   deriving (Eq, Show)
 
 data S
-  = Query Query
-  | SingleQuery ScopedPattern (Maybe Story)
-  | Posit ScopedPattern (Maybe IOExpr)
+  = Query Query -- parsed into a series of object patterns
+  | MomentQuery MomentPattern (Maybe Story)
+  | ObjectQuery ObjectPattern
+  | Posit MomentPattern (Maybe IOExpr)
   | Choose' Term Story
   | Sub Story
   | Stop (Maybe Term)
   deriving (Eq, Show)
 
-instance PP ScopedPattern where
-  pp (ScopedPattern _ _ s p) = pp s <> pp p
+instance PP MomentPattern where
+  pp (MomentPattern _ _ s p) = pp s <> pp p
 
 instance PP IOExpr where
   pp =
@@ -41,13 +49,17 @@ instance PP IOExpr where
          IOExpr l [] -> ppQs l
          IOExpr l r -> ppQs l <> " -> " <> ppQs r
 
+instance PP ObjectPattern where
+  pp (ObjectPattern _ p) = pp p
+
 instance PP S where
   pp (Query q) = concatMap pp q
-  pp (SingleQuery p Nothing) = pp p
-  pp (Posit (ScopedPattern _ _ _ p) Nothing) = "+" <> pp p
-  pp (Posit (ScopedPattern _ _ _ p) (Just b)) = pp p <> "{" ++ pp b ++ "}"
+  pp (MomentQuery p Nothing) = pp p
+  pp (ObjectQuery p) = pp p
+  pp (Posit (MomentPattern _ _ _ p) Nothing) = "+" <> pp p
+  pp (Posit (MomentPattern _ _ _ p) (Just b)) = pp p <> "{" ++ pp b ++ "}"
   pp (Choose' t s) = "?[" <> pp t <> "]" <> pwrap (pp s)
-  pp x = show x
+  -- pp x = show x
 
 instance PP Story where pp = intercalate ", " . map pp
 
@@ -94,6 +106,9 @@ dbDelete ts db@TheDb{ entries } =
   let Just entry = find (\t -> timestamp t == ts) entries
   in (entryTuple entry, db { entries = filter (\t -> timestamp t /= ts) entries })
 
+nearestRelation :: TheDb -> ObjectPattern -> Binding -> [Binding]
+nearestRelation db (ObjectPattern scope pat) = undefined
+
 instance C.Db TheDb where
   dbInsert = dbAddTuple
   dbDelete = dbDelete
@@ -101,5 +116,5 @@ instance C.Db TheDb where
   dbEntries = entries
   dbQueryObjects db p b = mapMaybe (\e -> C.unifyMomPattern b e p) ts
     where
-      ts = -- entries db <>
-        (db & derivations & matches & toMomentTuples & map (DbEntry fakeTimestamp))
+      ts = (db & derivations & matches & toMomentTuples & map (DbEntry fakeTimestamp))
+      -- need to compute nearest enclosing non-empty

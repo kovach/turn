@@ -22,7 +22,12 @@ data ScopedPattern = ScopedPattern
   { s_scope :: Term
   , s_id :: Term
   , s_stage :: Phase
-  , s_pattern :: CorePattern }
+  , s_pattern :: Pattern }
+  deriving (Eq, Show)
+
+data ObjectPattern = ObjectPattern
+  { o_scope :: Maybe Term
+  , o_pattern :: Pattern }
   deriving (Eq, Show)
 
 data Temporal = ObjectQuery | EpisodeQuery Timestamp
@@ -146,7 +151,10 @@ insertMoment pr st context t = do
           ExtPred {} -> error "cannot insert into external predicate (?)"
   name <- freshMomentId "e"
   let m = (name, etype) : parent
-  insert (addMoment (m, st) $ t)
+  let removeScope = \case
+        Core (ScopedPred _ p) vs -> Core (Pred p) vs
+        p -> p
+  insert (addMoment (m, st) $ removeScope t)
   pure m
 
 removeScopeMoment :: Tuple -> Tuple
@@ -236,8 +244,8 @@ unifyPattern (deps, b0) (Pattern pat w) tup@(Tuple core wv) = do
     b2 <- unifyVal b1 w wv
     pure (tup : deps, b2)
 
-unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
-unifyMomPattern b entry (ScopedPattern sc it st p) =
+unifyObjPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
+unifyObjPattern b entry (ScopedPattern sc it st p) =
   case entry of
     (DbEntry ts (MomentTuple pr itval stval vs)) -> do
       let par = tail itval
@@ -247,6 +255,21 @@ unifyMomPattern b entry (ScopedPattern sc it st p) =
       b1 <- unifyVal b0 it (ValEpisode itval)
       b2 <- unifyCorePattern b1 p (Core pr vs)
       pure $ B.addDependency b2 ts
+    _ -> Nothing
+unifyObjPattern _ _ _ = error "unelab"
+
+unifyMomPattern :: Binding -> DbEntry -> ScopedPattern -> Maybe Binding
+unifyMomPattern b entry (ScopedPattern sc it st p) =
+  case entry of
+    (DbEntry _ (MomentTuple pr itval stval vs)) -> do
+      let par = tail itval
+      let pval = ValEpisode par
+      guard (st == Fact || stval == st)
+      b0 <- unifyMomentScope b sc pval -- todo
+      b1 <- unifyVal b0 it (ValEpisode itval)
+      b2 <- unifyCorePattern b1 p (Core pr vs)
+      pure b2
+      -- pure $ B.addDependency b2 ts
     _ -> Nothing
 unifyMomPattern _ _ _ = error "unelab"
 
@@ -277,8 +300,6 @@ stepOperation b p k =
       let bs = selectMoments b ts pat d
       pure $ StoryRec b (Query (EpisodeQuery current) pat : k) : continue bs
     Query ObjectQuery pat -> do
-      --d <- gets (dbEntries . db)
-      --let bs = selectObjects b pat d
       db0 <- gets (db)
       let bs = dbQueryObjects db0 pat b
       pure (continue bs)
